@@ -5,6 +5,7 @@
     ./hardware-configuration.nix
     ../../modules/secrets.nix
     ../../modules/tailscale.nix
+    ../../modules/observability
     ../../modules/auto-upgrade.nix
   ];
 

@@ -1,0 +1,53 @@
+groups:
+  - name: liberty-prime
+    rules:
+      - alert: NodeDown
+        expr: up{job="node"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "node_exporter on {{ $labels.instance }} is down"
+          description: >-
+            The host has not been scrapeable for 5 minutes, so every other
+            alert here is blind. Check the machine, not the metrics.
+
+      - alert: DiskFillingUp
+        expr: |
+          (
+            node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}
+            / node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}
+          ) < 0.15
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root filesystem on {{ $labels.instance }} is {{ $value | humanizePercentage }} free"
+          description: >-
+            Under 15% of the root filesystem has been free for 15 minutes.
+            There is no backup and no second disk: filling this up is data
+            loss waiting to happen.
+
+      - alert: MemoryPressure
+        expr: (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) > 0.90
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Memory pressure on {{ $labels.instance }} ({{ $value | humanizePercentage }} used)"
+          description: >-
+            More than 90% of memory has been in use for 15 minutes. This is
+            what OOM-killed Authentik on the old cluster; the host has 16 GB
+            and full-disk swap is not configured.
+
+      - alert: FailedSystemdUnit
+        expr: node_systemd_unit_state{state="failed"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "systemd unit {{ $labels.name }} is failed on {{ $labels.instance }}"
+          description: >-
+            A unit has been in the failed state for 5 minutes. `systemctl
+            status {{ $labels.name }}` for the reason; `systemctl reset-failed`
+            clears it once fixed.
