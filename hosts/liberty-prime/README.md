@@ -72,13 +72,30 @@ sops updatekeys hosts/liberty-prime/secrets.yaml
 
 ## Upgrades
 
-`system.autoUpgrade` runs weekly (Sunday 03:00 ±30 min) and reboots when
-needed. Check it on the host with:
+Each successful `main` run in GitHub Actions publishes the checked commit to
+`deploy-liberty-prime`. The host checks that branch every 15 minutes and applies
+changes itself. Changes that require a reboot are staged for boot; automatic
+reboots wait for the 03:00–05:00 window in the host's local time.
+
+To bootstrap on a host still running the old weekly timer, wait for the first
+successful `publish-liberty-prime` job on `main`, then run this once as root
+on the host:
+
+```sh
+nixos-rebuild switch --flake github:jrang188/homelab-nix/deploy-liberty-prime#liberty-prime --refresh --no-update-lock-file
+```
+
+To check the schedule and the commit selected by the last run:
 
 ```
 systemctl list-timers nixos-upgrade.timer
-systemctl status nixos-upgrade.service
+journalctl -u nixos-upgrade.service -n 50
 ```
+
+`systemctl start --no-block nixos-upgrade.service` starts a check immediately.
+If you need to roll back before a fix is published, stop
+`nixos-upgrade.timer` and let any in-progress upgrade finish before running
+`nixos-rebuild switch --rollback`, so the timer doesn't reapply the bad revision.
 
 If the timer was stopped by hand, `systemctl start nixos-upgrade.timer`
 re-arms it. `systemctl mask` does not work on NixOS (`/etc/systemd/system`

@@ -62,9 +62,11 @@ key, which lives on that disk.
 
 ## Unattended upgrade
 
-`system.autoUpgrade` in `modules/auto-upgrade.nix`: weekly, pull-based,
-`allowReboot = true`, fetching this public flake anonymously. The only
-automated lifecycle mechanism on the host.
+`system.autoUpgrade` in `modules/auto-upgrade.nix`: the host anonymously
+fetches the CI-published `deploy-liberty-prime` branch every 15 minutes.
+Automatic reboots are limited to 03:00–05:00 local time. GitHub Actions
+advances the branch only after a `main` commit passes the flake checks and
+system build.
 
 ## Retired: k3s agent
 

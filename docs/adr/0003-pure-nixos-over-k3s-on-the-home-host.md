@@ -47,9 +47,10 @@ Host renamed `k3s-agent-hml` → `liberty-prime`.
 
 ## Consequences
 
-- `system.autoUpgrade` remains the whole upgrade story
-  (`nixos-upgrade.timer`); the drain/uncordon hook from ADR 0002 is gone
-  because there is nothing to drain.
+- `system.autoUpgrade` remains responsible for applying and rebooting the host
+  (`nixos-upgrade.timer`). It follows the branch published by CI; see the
+  [host upgrade procedure](../../hosts/liberty-prime/README.md#upgrades).
+  The drain/uncordon hook from ADR 0002 is gone because there is nothing to drain.
 - No orchestrator means no self-healing, no rolling deploys, no resource
   scheduling. Accepted: one host, one user, apps that either work or are
   visible as failed systemd units.

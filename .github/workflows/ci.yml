@@ -2,15 +2,61 @@ name: ci
 
 on:
   push:
+    branches-ignore:
+      - deploy-liberty-prime
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   flake-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
 
       - name: nix flake check
-        run: nix flake check --all-systems --print-build-logs
+        run: nix flake check --all-systems --no-update-lock-file --print-build-logs
+
+  build-liberty-prime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+
+      - name: Build liberty-prime
+        run: nix build .#nixosConfigurations.liberty-prime.config.system.build.toplevel --no-link --no-update-lock-file --print-build-logs
+
+  publish-liberty-prime:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [flake-check, build-liberty-prime]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish the checked commit
+        shell: bash
+        run: |
+          deploy_ref=refs/heads/deploy-liberty-prime
+          if git push origin "$GITHUB_SHA:$deploy_ref"; then
+            exit 0
+          fi
+
+          # A newer run can finish first. Only retry if we can still move forward.
+          git fetch --no-tags origin "$deploy_ref"
+          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "Commit $GITHUB_SHA is already published or superseded."
+          else
+            git push origin "$GITHUB_SHA:$deploy_ref"
+          fi

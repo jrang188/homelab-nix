@@ -65,6 +65,11 @@ nix eval .#nixosConfigurations.liberty-prime.config.networking.hostName
 nix eval .#checks.x86_64-linux.secrets-decrypt.drvPath
 ```
 
+**Deploy a change** by merging it into `main`. CI tests the flake and builds
+the `liberty-prime` system before publishing the commit. The host then pulls
+it on its next 15-minute check. See [host upgrades](hosts/liberty-prime/README.md#upgrades)
+for the one-time rollout and how to check the deployment.
+
 **Edit a host's secrets** (sops-nix, age key derived from that host's own
 SSH host key):
 
@@ -114,18 +119,20 @@ dropped and needs a clear-and-re-advertise afterwards.
 
 ## Renaming a host
 
-The host name appears in five places and they must move together:
+The host name appears in these places and they must move together:
 
 1. `hosts/<name>/` (the directory, including `secrets.yaml`),
 2. `networking.hostName` in that host's `configuration.nix`,
 3. the `nixosConfigurations.<name>` attribute in `flake.nix`,
 4. the `path_regex` in `.sops.yaml`,
 5. `--hostname=<name>` in `modules/tailscale.nix` (the tailnet device name
-   is otherwise sticky — `extraSetFlags` apply it via `tailscale set`).
+   is otherwise sticky — `extraSetFlags` apply it via `tailscale set`),
+6. the system build and `deploy-<name>` branch in `.github/workflows/ci.yml`.
 
 The age key is derived from the SSH host key, which a rename doesn't
 touch, so no re-encryption is needed. Leave a
 `nixosConfigurations.<old-name> = self.nixosConfigurations.<new-name>;`
 alias in `flake.nix` for one release, because the host's own
-`nixos-upgrade.timer` still asks for the old attribute until it has
-switched.
+`nixos-upgrade.timer` still asks for the old attribute on `deploy-<old-name>`
+until it has switched. Publish the transition commit to both deployment
+branches so the running timer can pick it up.
