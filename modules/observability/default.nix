@@ -123,6 +123,10 @@ in
       server = {
         http_addr = "127.0.0.1";
         http_port = grafanaPort;
+        # TLS terminates at Tailscale Serve, so the default root_url
+        # (https://<domain>:<http_port>) would break redirects.
+        domain = "grafana.${config.homelab.tailnet.domain}";
+        root_url = "https://grafana.${config.homelab.tailnet.domain}/";
       };
       security = {
         secret_key = "$__file{${config.sops.secrets."grafana-secret-key".path}}";
@@ -159,4 +163,6 @@ in
       ];
     };
   };
+
+  homelab.tailscaleServices.grafana.port = grafanaPort;
 }

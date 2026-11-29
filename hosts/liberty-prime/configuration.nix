@@ -5,11 +5,14 @@
     ./hardware-configuration.nix
     ../../modules/secrets.nix
     ../../modules/tailscale.nix
+    ../../modules/tailscale-serve.nix
     ../../modules/observability
     ../../modules/postgres.nix
     ../../modules/miniflux.nix
     ../../modules/auto-upgrade.nix
   ];
+
+  homelab.tailnet.domain = "tail8255cc.ts.net";
 
   homelab.miniflux = {
     enable = true;
