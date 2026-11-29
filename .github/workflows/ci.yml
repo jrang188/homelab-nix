@@ -2,15 +2,208 @@ name: ci
 
 on:
   push:
+    branches-ignore:
+      - deploy-liberty-prime
   pull_request:
+
+permissions:
+  contents: read
+
+env:
+  LIBERTY_PRIME_SYSTEM: nixosConfigurations.liberty-prime.config.system.build.toplevel
+  # The host's locked nixpkgs has dix 2.2; snapshots need dix 3.0.
+  DIX: github:NixOS/nixpkgs/e713fda5ec9fad59317d86214b1ee646a11896ea#dix
 
 jobs:
   flake-check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      - uses: DeterminateSystems/nix-installer-action@main
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
 
       - name: nix flake check
-        run: nix flake check --all-systems --print-build-logs
+        run: nix flake check --all-systems --no-update-lock-file --print-build-logs
+
+  build-liberty-prime:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+
+      - name: Build liberty-prime
+        run: nix build ".#$LIBERTY_PRIME_SYSTEM" --out-link "$RUNNER_TEMP/liberty-prime" --no-update-lock-file --print-build-logs
+
+      - name: Snapshot the built system
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        id: snapshot
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$(git rev-parse HEAD^1)" != "$BASE_SHA" ]]; then
+            echo "The PR build's merge parent does not match the recorded base."
+            exit 1
+          fi
+          nix run --no-update-lock-file "$DIX" -- snapshot "$RUNNER_TEMP/liberty-prime" > "$RUNNER_TEMP/liberty-prime.json"
+
+      - name: Cache the main snapshot
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.snapshot.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/liberty-prime.json
+          key: liberty-prime-dix-v1-${{ github.sha }}
+
+      - name: Upload the PR snapshot
+        if: github.event_name == 'pull_request' && steps.snapshot.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: liberty-prime-pr
+          path: ${{ runner.temp }}/liberty-prime.json
+          if-no-files-found: error
+          overwrite: true
+
+  snapshot-liberty-prime-base:
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore the exact base snapshot
+        id: cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/liberty-prime.json
+          key: liberty-prime-dix-v1-${{ github.event.pull_request.base.sha }}
+
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+        if: steps.cache.outputs.cache-hit != 'true'
+
+      - name: Build and snapshot the base on a cache miss
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          nix build "github:$GITHUB_REPOSITORY/$BASE_SHA#$LIBERTY_PRIME_SYSTEM" --out-link "$RUNNER_TEMP/liberty-prime" --no-update-lock-file --print-build-logs
+          nix run --no-update-lock-file "$DIX" -- snapshot "$RUNNER_TEMP/liberty-prime" > "$RUNNER_TEMP/liberty-prime.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: liberty-prime-base
+          path: ${{ runner.temp }}/liberty-prime.json
+          if-no-files-found: error
+          overwrite: true
+
+  system-diff:
+    name: System diff
+    if: github.event_name == 'pull_request'
+    needs: [build-liberty-prime, snapshot-liberty-prime-base]
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: liberty-prime-system-diff-${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: liberty-prime-*
+          path: ${{ runner.temp }}/snapshots
+
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+
+      - name: Write the system diff to the run summary
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          snapshots="$RUNNER_TEMP/snapshots"
+          nix run --no-update-lock-file "$DIX" -- --color never diff \
+            "$snapshots/liberty-prime-base/liberty-prime.json" \
+            "$snapshots/liberty-prime-pr/liberty-prime.json" \
+            > "$RUNNER_TEMP/system-diff.txt"
+          {
+            printf '## System diff: liberty-prime\n\n'
+            printf 'Base `%s` → PR test merge `%s`\n\n' "$BASE_SHA" "$GITHUB_SHA"
+            printf '```text\n'
+            cat "$RUNNER_TEMP/system-diff.txt"
+            printf '\n```\n'
+          } > "$RUNNER_TEMP/system-diff.md"
+          cat "$RUNNER_TEMP/system-diff.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report unavailable system diff
+        if: failure()
+        run: |
+          printf '## System diff: liberty-prime\n\nDiff unavailable. See the job logs for details.\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update the PR's system diff comment
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          current=$(gh api "$pr" --jq '[.state, .head.sha, .base.sha] | @tsv')
+          if [[ "$current" != "$(printf 'open\t%s\t%s' "$HEAD_SHA" "$BASE_SHA")" ]]; then
+            echo "Skipping the comment: the PR is closed or its commits have changed."
+            exit 0
+          fi
+
+          summary="$RUNNER_TEMP/system-diff.md"
+          comment="$RUNNER_TEMP/system-diff-comment.md"
+          {
+            printf '<!-- liberty-prime-system-diff -->\n'
+            if (( $(wc -c < "$summary") <= 60000 )); then
+              cat "$summary"
+            else
+              printf '## System diff: liberty-prime\n\nThe full diff exceeds the GitHub comment size limit.\n'
+            fi
+            printf '\n[View the Actions summary](%s/%s/actions/runs/%s)\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > "$comment"
+
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+          comment_id=$(gh api --paginate --slurp "$comments?per_page=100" |
+            jq -r 'first(.[][] | select(.user.login == "github-actions[bot]" and
+              (.body | startswith("<!-- liberty-prime-system-diff -->"))) | .id) // empty')
+          if [[ -n "$comment_id" ]]; then
+            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -F "body=@$comment"
+          else
+            gh api --silent --method POST "$comments" -F "body=@$comment"
+          fi
+
+  publish-liberty-prime:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [flake-check, build-liberty-prime]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish the checked commit
+        shell: bash
+        run: |
+          deploy_ref=refs/heads/deploy-liberty-prime
+          if git push origin "$GITHUB_SHA:$deploy_ref"; then
+            exit 0
+          fi
+
+          # A newer run can finish first. Only retry if we can still move forward.
+          git fetch --no-tags origin "$deploy_ref"
+          if git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo "Commit $GITHUB_SHA is already published or superseded."
+          else
+            git push origin "$GITHUB_SHA:$deploy_ref"
+          fi

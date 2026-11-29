@@ -13,7 +13,7 @@ importing the same modules.
 
 | File | Responsibility | Listens | Secrets it declares | `svc:` |
 |---|---|---|---|---|
-| `auto-upgrade.nix` | `system.autoUpgrade`: weekly, pull-based, `allowReboot = true`, anonymous fetch of the public flake. The only automated lifecycle. | — | — | — |
+| `auto-upgrade.nix` | `system.autoUpgrade`: pulls the CI-published branch every 15 minutes and limits automatic reboots to 03:00–05:00 local time. | — | — | — |
 | `tailscale.nix` | Joins the tailnet with a sops auth key, `--hostname=` and `tag:homelab`; exposes `homelab.tailnet.domain`. | tailscaled | `tailscale-authkey` | — |
 | `tailscale-serve.nix` | Option `homelab.tailscaleServices.<name>.port` → one unit running `tailscale serve --service=svc:<name> --https=443 http://127.0.0.1:<port>` for every entry, sequentially (they share one serve config). | — | — | all |
 | `postgres.nix` | The single shared PostgreSQL (`postgresql_17`, loopback TCP only); apps add their own role and database via `createLocally`/`ensureDatabases`. | 5432 | — | — |

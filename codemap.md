@@ -35,8 +35,10 @@ Deliberately **not** owned here:
 - `hosts/liberty-prime/secrets.yaml` + `.sops.yaml` — every secret, per host.
 - `docs/runbooks/tailscale-services.md` — creating, tagging, approving and
   verifying a Service by hand.
-- `.github/workflows/ci.yml` — `nix flake check --all-systems`; the only place
-  the VM tests actually execute.
+- `.github/workflows/ci.yml` — runs the VM checks and builds the host system.
+  Publishes successful `main` commits to `deploy-liberty-prime` and uses
+  build snapshots to show a system diff for PRs, including a bot comment on
+  same-repository PRs.
 
 ## Directory Map
 
@@ -72,5 +74,5 @@ clear, decrypts only the fixture file).
 - **No Linux builder on the dev Mac.** `nix eval` and
   `nix flake check --no-build` verify wiring; builds and VM tests happen in CI
   or on the host.
-- **Deploys are pull-based.** The host builds from GitHub, so unpushed commits
-  are invisible to it — including to the weekly `system.autoUpgrade`.
+- **Deploys are pull-based.** `system.autoUpgrade` checks the CI-published
+  `deploy-liberty-prime` branch every 15 minutes and builds on the host.

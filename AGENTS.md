@@ -38,17 +38,16 @@ the re-advertise ordering that services are easy to get wrong):
     `nix eval .#checks.x86_64-linux.secrets-decrypt.drvPath`.
   - `nix flake check --no-build --all-systems` — full eval pass, no builds;
     catches wiring/type errors even without a builder.
-- CI (`.github/workflows/ci.yml`) runs `nix flake check --all-systems` on
-  every push — this is where the VM tests actually turn green/red. Check
-  with `gh run list` / `gh run view` after pushing.
+- CI (`.github/workflows/ci.yml`) runs `nix flake check --all-systems` and
+  builds the host system. Passing `main` runs publish to `deploy-liberty-prime`.
+  Check with `gh run list` / `gh run view` after pushing.
 - Edit a host's secrets: `sops hosts/<host>/secrets.yaml`. The host's age
   key is derived from its own SSH host key, so editing works from any
   machine holding the `sterling_mbp` recovery key (registered in
   `.sops.yaml`).
-- Rebuild the host: `nixos-rebuild switch --flake github:jrang188/homelab-nix#liberty-prime --refresh`
-  from the host itself. The repo is public, so the fetch is anonymous and
-  there is no token to manage; there is no local Linux builder, so builds
-  happen there.
+- Trigger an immediate deploy of the published commit from the host with
+  `systemctl start --no-block nixos-upgrade.service`. See
+  `hosts/liberty-prime/README.md#upgrades` for bootstrap and rollback.
 - Install a host: `nix run github:nix-community/nixos-anywhere -- --flake
   .#<hostname> root@<installer-ip>`.
 
@@ -115,9 +114,11 @@ has been removed.)
 
 ### Unattended upgrades
 
-`system.autoUpgrade` (pull-based, weekly, `allowReboot = true`) is the
-whole upgrade story now: no kured, no drain hook, no cluster to coordinate
-with. Unit names are `nixos-upgrade.service`/`nixos-upgrade.timer`.
+`system.autoUpgrade` pulls the latest CI-published commit from
+`deploy-liberty-prime` every 15 minutes, with automatic reboots limited to
+03:00–05:00 local time. Unit names are
+`nixos-upgrade.service`/`nixos-upgrade.timer`. Only CI advances the deployment
+branch; it must match `deploy-${networking.hostName}`.
 
 ### Accepted risk: no encryption, no backups
 
@@ -129,10 +130,11 @@ backup stack or propose LUKS as a drive-by change.
 
 ### Host naming
 
-The host name appears in five places: the `hosts/<name>/` directory
+The host name appears in the `hosts/<name>/` directory
 (including `secrets.yaml`), `networking.hostName`, the
 `nixosConfigurations.<name>` attribute, `.sops.yaml`'s `path_regex`, and
-`--hostname=` in `modules/tailscale.nix`. The rename to `liberty-prime`
+`--hostname=` in `modules/tailscale.nix`, as well as the host build and
+deployment branch in `.github/workflows/ci.yml`. The rename to `liberty-prime`
 is complete (2026-11-28); its one-release `k3s-agent-hml` flake alias has
 been dropped.
 
