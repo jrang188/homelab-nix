@@ -108,6 +108,10 @@ jobs:
     needs: [build-liberty-prime, snapshot-liberty-prime-base]
     continue-on-error: true
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    concurrency:
+      group: liberty-prime-system-diff-${{ github.event.pull_request.number }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -131,12 +135,51 @@ jobs:
             printf '```text\n'
             cat "$RUNNER_TEMP/system-diff.txt"
             printf '\n```\n'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } > "$RUNNER_TEMP/system-diff.md"
+          cat "$RUNNER_TEMP/system-diff.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Report unavailable system diff
         if: failure()
         run: |
           printf '## System diff: liberty-prime\n\nDiff unavailable. See the job logs for details.\n' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update the PR's system diff comment
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          pr="repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER"
+          current=$(gh api "$pr" --jq '[.state, .head.sha, .base.sha] | @tsv')
+          if [[ "$current" != "$(printf 'open\t%s\t%s' "$HEAD_SHA" "$BASE_SHA")" ]]; then
+            echo "Skipping the comment: the PR is closed or its commits have changed."
+            exit 0
+          fi
+
+          summary="$RUNNER_TEMP/system-diff.md"
+          comment="$RUNNER_TEMP/system-diff-comment.md"
+          {
+            printf '<!-- liberty-prime-system-diff -->\n'
+            if (( $(wc -c < "$summary") <= 60000 )); then
+              cat "$summary"
+            else
+              printf '## System diff: liberty-prime\n\nThe full diff exceeds the GitHub comment size limit.\n'
+            fi
+            printf '\n[View the Actions summary](%s/%s/actions/runs/%s)\n' \
+              "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID"
+          } > "$comment"
+
+          comments="repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments"
+          comment_id=$(gh api --paginate --slurp "$comments?per_page=100" |
+            jq -r 'first(.[][] | select(.user.login == "github-actions[bot]" and
+              (.body | startswith("<!-- liberty-prime-system-diff -->"))) | .id) // empty')
+          if [[ -n "$comment_id" ]]; then
+            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$comment_id" -F "body=@$comment"
+          else
+            gh api --silent --method POST "$comments" -F "body=@$comment"
+          fi
 
   publish-liberty-prime:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

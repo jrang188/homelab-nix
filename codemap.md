@@ -37,7 +37,8 @@ Deliberately **not** owned here:
   verifying a Service by hand.
 - `.github/workflows/ci.yml` — runs the VM checks and builds the host system.
   Publishes successful `main` commits to `deploy-liberty-prime` and uses
-  build snapshots to show a system diff for PRs.
+  build snapshots to show a system diff for PRs, including a bot comment on
+  same-repository PRs.
 
 ## Directory Map
 
