@@ -31,11 +31,8 @@
         ];
       };
 
-      # Compatibility shim for one release: the host's own
-      # nixos-upgrade.timer may still request github:...#k3s-agent-hml until
-      # it has switched to the new name. Drop once liberty-prime has been
-      # rebuilt and its timer re-armed.
-      nixosConfigurations.k3s-agent-hml = self.nixosConfigurations.liberty-prime;
+      # The old name is gone: this host's nixos-upgrade.timer now requests
+      # #liberty-prime, so no compatibility alias is needed.
 
       checks.${system} = {
         secrets-decrypt = import ./tests/vm/secrets-decrypt.nix { inherit pkgs sops-nix disko; };

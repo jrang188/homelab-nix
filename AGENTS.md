@@ -91,8 +91,12 @@ The host name appears in five places: the `hosts/<name>/` directory
 (including `secrets.yaml`), `networking.hostName`, the
 `nixosConfigurations.<name>` attribute, `.sops.yaml`'s `path_regex`, and
 `--hostname=` in `modules/tailscale.nix`. The rename to `liberty-prime`
-left a one-release `k3s-agent-hml` alias in `flake.nix`; drop it once the
-host has switched and its timer re-armed.
+is complete (2026-11-28); its one-release `k3s-agent-hml` flake alias has
+been dropped.
+
+Note that `networking.hostName` only reaches the running kernel at boot —
+a switch updates `/etc/static/hostname` but not the live hostname. Use
+`systemctl restart systemd-hostnamed` after a rebuild, or reboot.
 
 ### Adding another host
 
