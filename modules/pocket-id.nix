@@ -26,26 +26,26 @@ in
         # Tailscale Serve terminates TLS and sets X-Forwarded-*, so without
         # this Pocket ID builds http:// links and passkey registration fails.
         TRUST_PROXY = true;
-        # No outbound connections at all; see the address filter below.
+        # No outbound connections at all.
         ANALYTICS_DISABLED = true;
         VERSION_CHECK_DISABLED = true;
         PORT = toString port;
+        # Both listeners default to 0.0.0.0, and tailscale0 is a trusted
+        # interface in this host's firewall, so the defaults would publish
+        # plain HTTP on the tailnet. ACTORS_* is Pocket ID's internal worker
+        # listener (1414), same problem.
+        HOST = "127.0.0.1";
+        ACTORS_HOST = "127.0.0.1";
       };
 
       # Loaded as a systemd credential, so root reads the file.
       credentials.ENCRYPTION_KEY = config.sops.secrets."pocket-id-encryption-key".path;
     };
 
-    # Pocket ID has no bind-address option and listens on 0.0.0.0. tailscale0
-    # is a trusted interface in this host's firewall, so that would publish
-    # the app as plain HTTP on the tailnet. Allow loopback only — everything
-    # that needs to reach it (Tailscale Serve, OIDC clients via the service
-    # name) arrives that way.
-    systemd.services.pocket-id.serviceConfig = {
-      IPAddressAllow = [ "localhost" ];
-      IPAddressDeny = "any";
-    };
-
     homelab.tailscaleServices.pocket-id.port = port;
+
+    # Until the first admin passkey is registered the app serves an open
+    # /setup page, and the ACL grant for tag:homelab-svc covers every member.
+    # Claim it straight after the first start.
   };
 }

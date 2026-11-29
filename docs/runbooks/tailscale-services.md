@@ -155,20 +155,17 @@ advertisement.
 
 ```bash
 ssh root@liberty-prime
-tailscale serve advertise svc:miniflux   # cheapest rung: re-sends the advertisement
-tailscale serve advertise svc:grafana
-systemctl restart tailscale-serve-services.service
-tailscale serve status
-```
-
-If that does not take after a minute, escalate to a full re-advertisement:
-
-```bash
 tailscale serve clear svc:miniflux
 tailscale serve clear svc:grafana
 systemctl restart tailscale-serve-services.service   # re-runs every `tailscale serve`
 tailscale serve status
 ```
+
+`tailscale serve advertise svc:<name>` is **not** a substitute here: it exists to
+bring back a *drained* endpoint, and is a no-op when the node is already
+advertising the service, so it does not clear the cached "approval required"
+state. Clearing the endpoint and letting the unit re-add it is what produces a
+new advertisement.
 
 `tailscale serve status` should list each URL with its `(svc:<name>)` marker and
 the proxy target.
