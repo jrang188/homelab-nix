@@ -5,14 +5,13 @@
   ...
 }:
 let
-  # Prometheus, node_exporter, Grafana and Alertmanager, all on loopback.
-  # Nothing here is exposed on the tailnet yet: reach them over SSH, e.g.
-  #   ssh -L 3000:127.0.0.1:3000 root@liberty-prime
-  # A `svc:grafana` endpoint lands with the first app commit, once the
-  # Tailscale ACL tag has been renamed and the service approved.
+  # Everything here listens on loopback. Grafana is the one piece on the
+  # tailnet (`homelab.tailscaleServices.grafana`); reach the rest over SSH,
+  # e.g. `ssh -L 9090:127.0.0.1:9090 root@liberty-prime`.
   grafanaPort = 3000;
   prometheusPort = 9090;
   alertmanagerPort = 9093;
+  lokiPort = 3100;
 in
 {
   # Grafana resolves `$__file{}` at startup, so a rotated secret only takes
@@ -117,6 +116,100 @@ in
     };
   };
 
+  # Logs: Alloy ships the systemd journal into Loki. Both stay on loopback;
+  # Grafana proxies the read queries, so neither needs a Tailscale Service.
+  # Every app here logs to journald, so there is no per-app wiring.
+  #
+  # Retention is deliberately short: this disk has no backups (ADR-0004) and
+  # log volume is the fastest way to fill it. Loki's own module runs
+  # `loki -verify-config` at build time, so a bad pipeline fails the rebuild
+  # instead of quietly leaving the Logs panel empty.
+  services.loki = {
+    enable = true;
+    dataDir = "/var/lib/loki";
+    configuration = {
+      auth_enabled = false;
+      analytics.reporting_enabled = false;
+
+      server = {
+        http_listen_address = "127.0.0.1";
+        http_listen_port = lokiPort;
+        grpc_listen_address = "127.0.0.1";
+        grpc_listen_port = 9095;
+      };
+
+      common = {
+        instance_addr = "127.0.0.1";
+        path_prefix = "/var/lib/loki";
+        replication_factor = 1;
+        ring.kvstore.store = "inmemory";
+        storage.filesystem = {
+          chunks_directory = "/var/lib/loki/chunks";
+          rules_directory = "/var/lib/loki/rules";
+        };
+      };
+
+      schema_config.configs = [
+        {
+          from = "2026-01-01";
+          store = "tsdb";
+          object_store = "filesystem";
+          schema = "v13";
+          index = {
+            prefix = "index_";
+            period = "24h";
+          };
+        }
+      ];
+
+      limits_config = {
+        retention_period = "336h"; # 14 days
+        reject_old_samples = true;
+        reject_old_samples_max_age = "168h";
+      };
+
+      compactor = {
+        working_directory = "/var/lib/loki/compactor";
+        retention_enabled = true;
+        delete_request_store = "filesystem";
+      };
+
+      ruler.storage = {
+        type = "local";
+        local.directory = "/var/lib/loki/rules";
+      };
+    };
+  };
+
+  services.alloy = {
+    enable = true;
+  };
+
+  # This nixpkgs' Alloy module has no `checkConfig`, so the pipeline below is
+  # only checked by `alloy validate` when run by hand — see the runbook note in
+  # docs/runbooks/tailscale-services.md's sibling section on logs.
+
+  # The NixOS module puts Alloy in `systemd-journal` only; upstream asks for
+  # `adm` as well on distros whose journal files are root:adm.
+  systemd.services.alloy.serviceConfig.SupplementaryGroups = lib.mkAfter [ "adm" ];
+
+  environment.etc."alloy/config.alloy".text = ''
+    // Journal -> local Loki. `path` is left unset so Alloy discovers both
+    // /var/log/journal and the volatile /run/log/journal.
+    loki.write "local" {
+      endpoint {
+        url = "http://127.0.0.1:${toString lokiPort}/loki/api/v1/push"
+      }
+    }
+
+    loki.source.journal "journal" {
+      labels = {
+        host = "${config.networking.hostName}",
+      }
+      forward_to = [loki.write.local.receiver]
+    }
+  '';
+
   services.grafana = {
     enable = true;
     settings = {
@@ -148,6 +241,14 @@ in
           access = "proxy";
           url = "http://127.0.0.1:${toString prometheusPort}";
           isDefault = true;
+          editable = false;
+        }
+        {
+          name = "Loki";
+          uid = "loki";
+          type = "loki";
+          access = "proxy";
+          url = "http://127.0.0.1:${toString lokiPort}";
           editable = false;
         }
       ];
