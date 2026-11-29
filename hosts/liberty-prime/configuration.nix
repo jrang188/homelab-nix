@@ -9,6 +9,8 @@
     ../../modules/observability
     ../../modules/postgres.nix
     ../../modules/miniflux.nix
+    ../../modules/paperless.nix
+    ../../modules/pocket-id.nix
     ../../modules/auto-upgrade.nix
   ];
 
@@ -18,6 +20,9 @@
     enable = true;
     baseUrl = "https://miniflux.tail8255cc.ts.net";
   };
+
+  homelab.paperless.enable = true;
+  homelab.pocketId.enable = true;
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
