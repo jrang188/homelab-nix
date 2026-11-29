@@ -36,7 +36,8 @@ Deliberately **not** owned here:
 - `docs/runbooks/tailscale-services.md` — creating, tagging, approving and
   verifying a Service by hand.
 - `.github/workflows/ci.yml` — runs the VM checks and builds the host system.
-  Publishes successful `main` commits to `deploy-liberty-prime`.
+  Publishes successful `main` commits to `deploy-liberty-prime` and uses
+  build snapshots to show a system diff for PRs.
 
 ## Directory Map
 

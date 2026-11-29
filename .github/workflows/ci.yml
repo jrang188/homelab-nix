@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+env:
+  LIBERTY_PRIME_SYSTEM: nixosConfigurations.liberty-prime.config.system.build.toplevel
+  # The host's locked nixpkgs has dix 2.2; snapshots need dix 3.0.
+  DIX: github:NixOS/nixpkgs/e713fda5ec9fad59317d86214b1ee646a11896ea#dix
+
 jobs:
   flake-check:
     runs-on: ubuntu-latest
@@ -27,12 +32,111 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          fetch-depth: 2
           persist-credentials: false
 
       - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
 
       - name: Build liberty-prime
-        run: nix build .#nixosConfigurations.liberty-prime.config.system.build.toplevel --no-link --no-update-lock-file --print-build-logs
+        run: nix build ".#$LIBERTY_PRIME_SYSTEM" --out-link "$RUNNER_TEMP/liberty-prime" --no-update-lock-file --print-build-logs
+
+      - name: Snapshot the built system
+        if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+        id: snapshot
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && "$(git rev-parse HEAD^1)" != "$BASE_SHA" ]]; then
+            echo "The PR build's merge parent does not match the recorded base."
+            exit 1
+          fi
+          nix run --no-update-lock-file "$DIX" -- snapshot "$RUNNER_TEMP/liberty-prime" > "$RUNNER_TEMP/liberty-prime.json"
+
+      - name: Cache the main snapshot
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.snapshot.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/liberty-prime.json
+          key: liberty-prime-dix-v1-${{ github.sha }}
+
+      - name: Upload the PR snapshot
+        if: github.event_name == 'pull_request' && steps.snapshot.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: liberty-prime-pr
+          path: ${{ runner.temp }}/liberty-prime.json
+          if-no-files-found: error
+          overwrite: true
+
+  snapshot-liberty-prime-base:
+    if: github.event_name == 'pull_request'
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - name: Restore the exact base snapshot
+        id: cache
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ${{ runner.temp }}/liberty-prime.json
+          key: liberty-prime-dix-v1-${{ github.event.pull_request.base.sha }}
+
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+        if: steps.cache.outputs.cache-hit != 'true'
+
+      - name: Build and snapshot the base on a cache miss
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          nix build "github:$GITHUB_REPOSITORY/$BASE_SHA#$LIBERTY_PRIME_SYSTEM" --out-link "$RUNNER_TEMP/liberty-prime" --no-update-lock-file --print-build-logs
+          nix run --no-update-lock-file "$DIX" -- snapshot "$RUNNER_TEMP/liberty-prime" > "$RUNNER_TEMP/liberty-prime.json"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: liberty-prime-base
+          path: ${{ runner.temp }}/liberty-prime.json
+          if-no-files-found: error
+          overwrite: true
+
+  system-diff:
+    name: System diff
+    if: github.event_name == 'pull_request'
+    needs: [build-liberty-prime, snapshot-liberty-prime-base]
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: liberty-prime-*
+          path: ${{ runner.temp }}/snapshots
+
+      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+
+      - name: Write the system diff to the run summary
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          snapshots="$RUNNER_TEMP/snapshots"
+          nix run --no-update-lock-file "$DIX" -- --color never diff \
+            "$snapshots/liberty-prime-base/liberty-prime.json" \
+            "$snapshots/liberty-prime-pr/liberty-prime.json" \
+            > "$RUNNER_TEMP/system-diff.txt"
+          {
+            printf '## System diff: liberty-prime\n\n'
+            printf 'Base `%s` → PR test merge `%s`\n\n' "$BASE_SHA" "$GITHUB_SHA"
+            printf '```text\n'
+            cat "$RUNNER_TEMP/system-diff.txt"
+            printf '\n```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Report unavailable system diff
+        if: failure()
+        run: |
+          printf '## System diff: liberty-prime\n\nDiff unavailable. See the job logs for details.\n' >> "$GITHUB_STEP_SUMMARY"
 
   publish-liberty-prime:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'

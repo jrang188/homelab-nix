@@ -70,6 +70,11 @@ the `liberty-prime` system before publishing the commit. The host then pulls
 it on its next 15-minute check. See [host upgrades](hosts/liberty-prime/README.md#upgrades)
 for the one-time rollout and how to check the deployment.
 
+For reviews, the PR's **System diff** in the GitHub Actions run summary shows
+package changes and the system size delta against the PR's exact base commit.
+It reuses a snapshot from `main` when available and rebuilds the base on a
+cache miss.
+
 **Edit a host's secrets** (sops-nix, age key derived from that host's own
 SSH host key):
 
