@@ -88,6 +88,13 @@ in
     enable = true;
     listenAddress = "127.0.0.1";
     port = alertmanagerPort;
+
+    # One instance, so there is nothing to gossip with. Without this, the
+    # module sets no --cluster.listen-address and Alertmanager binds its HA
+    # cluster port (9094) on 0.0.0.0 — a second, unauthenticated listener that
+    # the loopback-only convention would otherwise miss.
+    extraFlags = [ "--cluster.listen-address=" ];
+
     environmentFile = config.sops.templates."alertmanager-env".path;
 
     # The config contains `$DISCORD_WEBHOOK`, which is not a URL until

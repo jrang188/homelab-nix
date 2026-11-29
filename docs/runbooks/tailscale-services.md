@@ -184,15 +184,21 @@ control plane has accepted this node as a host for them.
 
 ```bash
 dig +short miniflux.$TS_DOMAIN
-curl -sSI https://miniflux.$TS_DOMAIN | head -1
-curl -sSI https://grafana.$TS_DOMAIN  | head -1
+for u in miniflux grafana paperless pocket-id; do
+  printf '%-10s ' "$u"
+  curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "https://$u.$TS_DOMAIN/"
+done
 ```
 
+Use GET, not `curl -I`. Some backends (Granian for Paperless, Pocket ID) do not
+answer HEAD promptly, so `-I` times out against a perfectly healthy service —
+a false negative that costs more time than the request saves.
+
 Expect an A record and a `2xx` or `3xx`. Apps with a login page answer `302`
-to `/login` at the root (Grafana does); follow redirects to see the `200`:
+to `/login` at the root (Grafana, Paperless); follow redirects to see the `200`:
 
 ```bash
-curl -sIL https://grafana.$TS_DOMAIN | grep -iE '^(HTTP|location)'
+curl -sL https://grafana.$TS_DOMAIN -o /dev/null -w '%{http_code}\n'
 ```
 
 A `302` with a real `location` header is success. A hang or a reset is not.
@@ -205,6 +211,7 @@ A `302` with a real `location` header is success. A hang or a reset is not.
 | TCP connects, then TLS hangs or resets | Certificate is still being issued (seconds to ~1 min after first approval). Retry. |
 | `curl` times out with a resolvable name | The service is missing its tag, so it matches neither the `tag:homelab-svc` grant nor the approver. Re-check `tags` in the list output. |
 | Still failing after a correct tag | The host has not re-advertised — approval is never retroactive. Repeat step 3. |
+| `curl -I` times out but GET works | Not a fault. Granian (Paperless) and Pocket ID do not answer HEAD promptly; verify with GET. |
 | `tailscale ping <service-url>` says "no matching peer" | Expected, not a fault: Service VIPs are not peers. Use `nc -vz <vip> 443` or `curl`. |
 
 ## Adding the next app
