@@ -6,8 +6,15 @@
     ../../modules/secrets.nix
     ../../modules/tailscale.nix
     ../../modules/observability
+    ../../modules/postgres.nix
+    ../../modules/miniflux.nix
     ../../modules/auto-upgrade.nix
   ];
+
+  homelab.miniflux = {
+    enable = true;
+    baseUrl = "https://miniflux.tail8255cc.ts.net";
+  };
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
@@ -34,6 +41,8 @@
 
   environment.systemPackages = [
     pkgs.git
+    pkgs.curl
+    pkgs.jq
   ];
 
   nix.settings.experimental-features = [

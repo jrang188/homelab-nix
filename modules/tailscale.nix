@@ -4,12 +4,12 @@
     enable = true;
     authKeyFile = config.sops.secrets."tailscale-authkey".path;
     extraUpFlags = [
-      # Tag naming convention (shared with ../opentofu-infra): tag:k8s-<role>
-      # or tag:k8s-<role>-<location>. Requires tag:k8s-agent-home to be owned
-      # in the Tailnet ACL's tagOwners before this applies cleanly. Kept as-is
-      # after the k3s teardown: renaming it needs a matching tagOwners change
-      # first, or `tailscale up` fails and tailscaled-autoconnect loops.
-      "--advertise-tags=tag:k8s-agent-home"
+      # One tag for the single homelab host; it must be listed under
+      # tagOwners in the Tailnet ACL, or `tailscale up` fails and
+      # tailscaled-autoconnect loops. Note `tailscale set` cannot change
+      # tags, so switching tags on a live node needs `tailscale up`
+      # (or the admin console), and this flag keeps future logins in sync.
+      "--advertise-tags=tag:homelab"
       "--ssh"
     ];
     # Applied on every tailscaled start (tailscaled-set.service), unlike

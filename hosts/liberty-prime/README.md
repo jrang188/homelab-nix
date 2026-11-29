@@ -21,11 +21,13 @@ reinstall and secrets work.
      --flake .#liberty-prime root@<installer-ip>
    ```
 
-4. **Tailnet name** — `modules/tailscale.nix` sets
-   `--hostname=liberty-prime` via `extraSetFlags`, so the device renames
-   itself on first join. The device keeps its ACL tag
-   (`tag:k8s-agent-home`, a leftover from the k3s era) until that tag is
-   renamed in the Tailscale console and `tagOwners`.
+4. **Tailnet name and tag** — `modules/tailscale.nix` sets
+   `--hostname=liberty-prime` via `extraSetFlags` and `tag:homelab` via
+   `extraUpFlags`. The tag must exist under `tagOwners` in the ACL before
+   the node advertises it; a tagged node cannot be owned by a user, so a
+   fresh install joins already tagged. `tailscale set` cannot change tags,
+   so retro-fitting a tag means `tailscale up --advertise-tags=tag:homelab`
+   or the admin console.
 
 ## Secrets
 
