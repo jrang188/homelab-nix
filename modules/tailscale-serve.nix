@@ -14,10 +14,16 @@ in
   # so it neither terminates TLS nor advertises the endpoint. The CLI does
   # both, and provisions the certificate.
   #
-  # Each service still needs, in the Tailscale ACL:
-  #   - a `grants` entry (`dst: ["svc:<name>"]`), because `*` does not
-  #     expand to Services, and
-  #   - an `autoApprovers.services` entry (or a manual console approval).
+  # Prerequisites, both outside this flake:
+  #   - the Service object must exist (tailnet/, `tofu apply`). A node can
+  #     advertise one, not create it, and `tailscale serve` exits 0
+  #     regardless, so a missing service fails silently here.
+  #   - the ACL needs a `grants` entry for the service (or its tag) and an
+  #     `autoApprovers.services` entry (or a manual console approval).
+  #     Approval is a control-plane state, not something this unit can see.
+  #
+  # Removing an entry here does not remove its endpoint from tailscaled's
+  # serve config; run `tailscale serve clear svc:<name>` for that.
   options.homelab.tailscaleServices = lib.mkOption {
     default = { };
     description = ''
@@ -36,26 +42,25 @@ in
   };
 
   config = lib.mkIf (cfg != { }) {
-    systemd.services = lib.mapAttrs' (
-      name: svc:
-      lib.nameValuePair "tailscale-serve-${name}" {
-        description = "Advertise ${name} as a Tailscale Service host";
-        after = [ "tailscaled-autoconnect.service" ];
-        wants = [ "tailscaled.service" ];
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          # On a cold boot this can run before the node has joined the
-          # tailnet, so retry instead of leaving the endpoint unadvertised.
-          Restart = "on-failure";
-          RestartSec = 10;
-        };
-        script = ''
-          ${config.services.tailscale.package}/bin/tailscale serve \
-            --service=svc:${name} --https=443 http://127.0.0.1:${toString svc.port}
-        '';
-      }
-    ) cfg;
+    # A single unit on purpose: each `tailscale serve` call rewrites the
+    # shared serve config, so one unit per app would race its siblings.
+    # Sequential here, and ordered after autoconnect so the node is joined.
+    systemd.services.tailscale-serve-services = {
+      description = "Advertise homelab apps as Tailscale Service hosts";
+      after = [ "tailscaled-autoconnect.service" ];
+      wants = [ "tailscaled.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        # Can run before the node has finished joining on a cold boot.
+        Restart = "on-failure";
+        RestartSec = 10;
+      };
+      script = lib.concatMapStringsSep "\n" (name: ''
+        ${config.services.tailscale.package}/bin/tailscale serve \
+          --service=svc:${name} --https=443 http://127.0.0.1:${toString cfg.${name}.port}
+      '') (lib.attrNames cfg);
+    };
   };
 }
