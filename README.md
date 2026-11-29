@@ -62,10 +62,15 @@ unencrypted-disk risk) aimed at coding agents working in this repo.
 ## Tailnet services as code
 
 Tailscale Services (`svc:` names like `miniflux.tail8255cc.ts.net`) are
-control-plane objects, so they live in [`tailnet/`](tailnet/README.md) as
-OpenTofu with one `for_each` list — adding an app is one line there plus one
-line of Nix. The ACL is written once: every service carries
+control-plane objects, so they live in the sibling
+[opentofu-infra](https://github.com/jrang188/opentofu-infra) repo, under
+`terraform/tailnet/`, as one `for_each` map — adding an app is one line there
+plus one line of Nix. The ACL is written once: every service carries
 `tag:homelab-svc`, covered by a tag-based grant and auto-approver.
+
+The host side is `modules/tailscale-serve.nix`, which generates
+`homelab.tailscaleServices.<name>.port` units. A node advertises a Service but
+cannot create it, which is why the objects live in the other repo.
 
 ## Renaming a host
 
