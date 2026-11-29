@@ -59,6 +59,14 @@ See [`CLAUDE.md`](CLAUDE.md) / [`AGENTS.md`](AGENTS.md) for the fuller
 architecture notes (secrets flow, unattended upgrades, the accepted
 unencrypted-disk risk) aimed at coding agents working in this repo.
 
+## Tailnet services as code
+
+Tailscale Services (`svc:` names like `miniflux.tail8255cc.ts.net`) are
+control-plane objects, so they live in [`tailnet/`](tailnet/README.md) as
+OpenTofu with one `for_each` list — adding an app is one line there plus one
+line of Nix. The ACL is written once: every service carries
+`tag:homelab-svc`, covered by a tag-based grant and auto-approver.
+
 ## Renaming a host
 
 The host name appears in five places and they must move together:

@@ -13,6 +13,11 @@ k3s cluster on Hetzner as an agent; that role was removed
 scope. The repo is structured multi-host-ready (`hosts/<name>/`, shared
 `modules/`) since more hosts are expected.
 
+`tailnet/` is the one OpenTofu root in this repo: it manages the Tailscale
+Services (`svc:` objects) that expose apps, because those are control-plane
+objects a node can advertise but not create. See its README before adding an
+app — the ACL there is tag-based and should not need per-service edits.
+
 ## Commands
 
 - `nix flake check --all-systems` — evaluates everything and, if a Linux
