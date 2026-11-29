@@ -18,10 +18,23 @@ on the tailnet, and (by decision, not by tooling) has no backup.
 ## Tailscale Service (`svc:`)
 
 A tailnet-side name (`https://<name>.<tailnet>.ts.net`) that proxies to a
-loopback port on a host, declared in Nix via
-`services.tailscale.serve.services.<name>.endpoints`. The NixOS module only
-writes the serve config; the service definition and approval live in
-Tailscale's control plane. Requires a tagged host and Tailscale ≥ 1.86.
+loopback port on a host. The Nix side is
+`homelab.tailscaleServices.<name>.port` in `modules/tailscale-serve.nix`,
+which runs `tailscale serve --service=svc:<name> --https=443 http://127.0.0.1:<port>`
+for every entry in one unit. Not the `services.tailscale.serve` module: that
+writes a serve config whose endpoints are raw TCP, so it terminates no TLS and
+advertises nothing. The Service object itself and its approval live in
+Tailscale's control plane, which a node can join but not create — currently done
+by hand, see `docs/runbooks/tailscale-services.md`. Requires a tagged host and
+Tailscale ≥ 1.86.
+
+## Service host
+
+A node advertising a `svc:` endpoint. Distinct from the Service object: the
+node supplies the backend, the control plane owns the name, VIP and TLS cert,
+and approves the pairing through `autoApprovers.services`. `tailscale status
+--json`'s `Self.CapMap` shows `service-host` and `services/<name>` once the node
+has been accepted.
 
 ## sops secret
 
@@ -56,6 +69,8 @@ token, drain hook, gVisor runtime class) are historical and live in ADR
 
 ## Related repositories
 
-- [opentofu-infra](https://github.com/jrang188/opentofu-infra) — OpenTofu/Terraform
-  code provisioning the now-retired Hetzner k3s control planes using the
-  `kube-hetzner` module. No longer a dependency of this flake.
+- [opentofu-infra](https://github.com/jrang188/opentofu-infra) — infrastructure
+  that is not host config: a tailnet-only Hetzner VM for the `hermes` agent, and
+  `terraform/tailnet/`, the codified form of the Tailscale Services this host
+  advertises. Not a flake dependency; the two repos share conventions (tag-based
+  ACL, 1Password-sourced secrets) and are applied independently.
