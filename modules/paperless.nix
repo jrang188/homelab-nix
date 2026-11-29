@@ -39,7 +39,17 @@ in
         # override; `eng` is already there, listing it here documents intent.
         PAPERLESS_OCR_LANGUAGE = "eng";
       };
+
+      # Office documents and e-mail (msg/eml) are not text PDFs: they need
+      # Tika to extract text and Gotenberg to render to PDF first. Both run
+      # on loopback, and the module wires PAPERLESS_TIKA_ENDPOINT and
+      # PAPERLESS_TIKA_GOTENBERG_ENDPOINT itself.
+      configureTika = true;
     };
+
+    # Gotenberg defaults to 3000, which is Grafana. Paperless reads the port
+    # back out of this option, so moving it here is all that is needed.
+    services.gotenberg.port = 3001;
 
     homelab.tailscaleServices.paperless.port = port;
   };
