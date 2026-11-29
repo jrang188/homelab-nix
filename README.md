@@ -72,6 +72,9 @@ The host side is `modules/tailscale-serve.nix`, which generates
 `homelab.tailscaleServices.<name>.port` units. A node advertises a Service but
 cannot create it, which is why the objects live in the other repo.
 
+The manual equivalent — console or API, no OpenTofu — is
+[`docs/runbooks/tailscale-services.md`](docs/runbooks/tailscale-services.md).
+
 ## Renaming a host
 
 The host name appears in five places and they must move together:

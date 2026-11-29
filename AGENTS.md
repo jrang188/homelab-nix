@@ -19,6 +19,10 @@ they are managed in `../opentofu-infra/terraform/tailnet/`. The ACL there is
 tag-based (`tag:homelab-svc`) and should not need per-service edits. Adding an
 app is one line there plus one `homelab.tailscaleServices.<name>.port` here.
 
+Doing it without OpenTofu (normal shape of the three steps, the ETag rule, and
+the re-advertise ordering that services are easy to get wrong):
+`docs/runbooks/tailscale-services.md`.
+
 ## Commands
 
 - `nix flake check --all-systems` — evaluates everything and, if a Linux
