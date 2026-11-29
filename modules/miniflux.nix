@@ -47,16 +47,32 @@ in
       };
     };
 
-    # Needs a `miniflux` service approved for this node's tag in the Tailscale
-    # console before traffic flows; the NixOS module only writes the config.
-    # `advertised` is load-bearing: the set-config route (unlike `tailscale
-    # serve --service=...`) does not advertise the endpoint by itself.
-    services.tailscale.serve = {
-      enable = true;
-      services.miniflux = {
-        advertised = true;
-        endpoints."tcp:443" = "http://127.0.0.1:${toString port}";
+    # The NixOS `services.tailscale.serve` module only writes a *Service
+    # configuration file*, and those endpoints are raw TCP (`tcp:443` ->
+    # `http://...`) — no TLS termination, so clients hitting `https://` get a
+    # protocol error (`tailscale serve status` confirms: it advertises
+    # `http://miniflux...:443`). The CLI path terminates TLS and provisions
+    # the cert, so drive it from a unit instead. It also advertises the
+    # endpoint, which the config-file route does not do by itself.
+    systemd.services."tailscale-serve-miniflux" = {
+      description = "Advertise Miniflux as a Tailscale Service host";
+      after = [
+        "tailscaled-autoconnect.service"
+        "miniflux.service"
+      ];
+      wants = [ "tailscaled.service" ];
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        # Runs before the node is logged in on a cold boot; retry until it is.
+        Restart = "on-failure";
+        RestartSec = 10;
       };
+      script = ''
+        ${config.services.tailscale.package}/bin/tailscale serve \
+          --service=svc:miniflux --https=443 http://127.0.0.1:${toString port}
+      '';
     };
   };
 }
