@@ -44,11 +44,13 @@ Current keys:
 
 - `tailscale-authkey` — reusable, non-ephemeral; consumed by
   `modules/tailscale.nix`.
-- `github-access-tokens` — nix.conf `access-tokens` format
-  (`access-tokens = github.com=<PAT>`), read access to this private repo,
-  for unattended `system.autoUpgrade`. Not netrc format: Nix's `github:`
-  fetcher hits multiple GitHub hostnames that netrc's exact-hostname
-  matching doesn't reliably cover.
+- `grafana-secret-key`, `grafana-admin-password` — Grafana's signing key and
+  admin login, read via `$__file{}`.
+- `discord-webhook-url` — Alertmanager's Discord receiver; still the
+  `REPLACE_ME` placeholder until a real webhook is pasted in.
+
+There is no GitHub token: the repo is public, so `system.autoUpgrade` fetches
+the flake anonymously.
 
 To rotate the host's own key (e.g. after a reinstall that generates a new
 SSH host key):

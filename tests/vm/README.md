@@ -27,7 +27,8 @@ SOPS_AGE_KEY_FILE=tests/vm/fixtures/test-age-key.txt sops tests/vm/fixtures/secr
 
 When adding a module that declares a secret to a VM test, add the dummy
 value here in the same commit. Secrets consumed only by modules a test
-doesn't import (e.g. `modules/auto-upgrade.nix`) don't need an entry.
+doesn't import (e.g. a host-only module with its own secrets) don't need an
+entry.
 
 Neither the fixture nor these tests touch the real host's secrets — those
 live in `hosts/liberty-prime/secrets.yaml`, encrypted to the host's

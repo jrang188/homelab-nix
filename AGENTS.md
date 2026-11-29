@@ -60,16 +60,15 @@ in whatever sops file is in play for a given eval. A mismatch (secret
 declared but absent from the file) fails hard at NixOS **activation**, not
 at eval time — `nix eval`/`nix flake check --no-build` won't catch it, only
 an actual VM boot will. Declare each secret in the module that consumes it
-(see `modules/tailscale.nix`'s `tailscale-authkey`,
-`modules/auto-upgrade.nix`'s `github-access-tokens`) rather than
+(see `modules/tailscale.nix`'s `tailscale-authkey`) rather than
 centralizing unrelated secrets in `modules/secrets.nix`, or a VM test
 importing one module but not another will fail this way.
 
-`homelab-nix` is a private GitHub repo, so `system.autoUpgrade`'s unattended
-`nixos-rebuild switch --flake github:...` needs auth — that's what
-`github-access-tokens` (in `modules/auto-upgrade.nix`) is for. It's nix.conf
-`access-tokens` format, included via `!include` so the token never lands in
-the world-readable `/etc/nix/nix.conf` or the store.
+`homelab-nix` is a public GitHub repo, so `system.autoUpgrade`'s unattended
+`nixos-rebuild switch --flake github:...` fetches it anonymously — there is
+no token in `nix.conf` and nothing to rotate. (An earlier revision carried
+a `github-access-tokens` nix.conf fragment while the repo was private; it
+has been removed.)
 
 ### Unattended upgrades
 

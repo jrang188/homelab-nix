@@ -41,9 +41,8 @@ key, which lives on that disk.
 ## Unattended upgrade
 
 `system.autoUpgrade` in `modules/auto-upgrade.nix`: weekly, pull-based,
-`allowReboot = true`, fetching this private flake with the
-`github-access-tokens` nix.conf fragment. The only automated lifecycle
-mechanism on the host.
+`allowReboot = true`, fetching this public flake anonymously. The only
+automated lifecycle mechanism on the host.
 
 ## Retired: k3s agent
 
