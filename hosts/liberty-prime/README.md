@@ -1,0 +1,80 @@
+# liberty-prime
+
+The homelab's single physical host: a mini PC (4-core i5-4570T, 16 GB RAM,
+512 GB SSD) running plain NixOS. Installed and live. This file is kept for
+reinstall and secrets work.
+
+## Reinstall from scratch
+
+1. **`disko.nix`** — `disk.main.device` is
+   `ata-T-FORCE_512GB_TPBF2406260010212013`. Check it still matches
+   (`ls -l /dev/disk/by-id/`) before wiping anything.
+2. **Secrets** — `secrets.yaml` is encrypted to this host's
+   SSH-host-key-derived age key, which doesn't exist until after the
+   install. Sequence on a rebuild: install first, then re-create
+   `secrets.yaml` from the recovery key (below) and re-encrypt to the new
+   host key.
+3. **Install**:
+
+   ```
+   nix run github:nix-community/nixos-anywhere -- \
+     --flake .#liberty-prime root@<installer-ip>
+   ```
+
+4. **Tailnet name** — `modules/tailscale.nix` sets
+   `--hostname=liberty-prime` via `extraSetFlags`, so the device renames
+   itself on first join. The device keeps its ACL tag
+   (`tag:k8s-agent-home`, a leftover from the k3s era) until that tag is
+   renamed in the Tailscale console and `tagOwners`.
+
+## Secrets
+
+Everything lives in `secrets.yaml` in this directory. Edit with:
+
+```
+sops hosts/liberty-prime/secrets.yaml
+```
+
+Recipients are in `.sops.yaml`: this host's key (derived from
+`/etc/ssh/ssh_host_ed25519_key`) and the `sterling_mbp` recovery key, whose
+private half is in 1Password. The recovery key is the reason a dead SSD
+doesn't lose every secret in the repo — keep it there.
+
+Current keys:
+
+- `tailscale-authkey` — reusable, non-ephemeral; consumed by
+  `modules/tailscale.nix`.
+- `github-access-tokens` — nix.conf `access-tokens` format
+  (`access-tokens = github.com=<PAT>`), read access to this private repo,
+  for unattended `system.autoUpgrade`. Not netrc format: Nix's `github:`
+  fetcher hits multiple GitHub hostnames that netrc's exact-hostname
+  matching doesn't reliably cover.
+
+To rotate the host's own key (e.g. after a reinstall that generates a new
+SSH host key):
+
+```
+ssh-to-age -i /etc/ssh/ssh_host_ed25519_key.pub
+# replace the liberty_prime anchor in .sops.yaml, then:
+sops updatekeys hosts/liberty-prime/secrets.yaml
+```
+
+## Upgrades
+
+`system.autoUpgrade` runs weekly (Sunday 03:00 ±30 min) and reboots when
+needed. Check it on the host with:
+
+```
+systemctl list-timers nixos-upgrade.timer
+systemctl status nixos-upgrade.service
+```
+
+If the timer was stopped by hand, `systemctl start nixos-upgrade.timer`
+re-arms it. `systemctl mask` does not work on NixOS (`/etc/systemd/system`
+is a read-only symlink into `/etc/static`).
+
+## No backups, no encryption
+
+See [ADR 0004](../../docs/adr/0004-unencrypted-single-disk-accepted.md).
+Data on this machine exists in exactly one place. That is a decision, not
+an oversight.

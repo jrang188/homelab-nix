@@ -1,5 +1,5 @@
 {
-  description = "homelab-nix: NixOS hosts for the homelab, including the k3s-agent-hml Hetzner-cluster agent node";
+  description = "homelab-nix: NixOS host configurations for the homelab";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -22,17 +22,22 @@
       pkgs = import nixpkgs { inherit system; };
     in
     {
-      nixosConfigurations.k3s-agent-hml = nixpkgs.lib.nixosSystem {
+      nixosConfigurations.liberty-prime = nixpkgs.lib.nixosSystem {
         inherit system;
         modules = [
           disko.nixosModules.disko
           sops-nix.nixosModules.sops
-          ./hosts/k3s-agent-hml/configuration.nix
+          ./hosts/liberty-prime/configuration.nix
         ];
       };
 
+      # Compatibility shim for one release: the host's own
+      # nixos-upgrade.timer may still request github:...#k3s-agent-hml until
+      # it has switched to the new name. Drop once liberty-prime has been
+      # rebuilt and its timer re-armed.
+      nixosConfigurations.k3s-agent-hml = self.nixosConfigurations.liberty-prime;
+
       checks.${system} = {
-        services-active = import ./tests/vm/services-active.nix { inherit pkgs sops-nix disko; };
         secrets-decrypt = import ./tests/vm/secrets-decrypt.nix { inherit pkgs sops-nix disko; };
       };
     };

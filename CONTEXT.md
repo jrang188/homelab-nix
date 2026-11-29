@@ -1,53 +1,62 @@
 # Domain glossary
 
-## Control plane
+## Host
 
-A Hetzner Cloud server running `k3s` with `role = server`, provisioned by
-`../opentofu-infra` (the `kube-hetzner` module). There are 3, forming an
-HA cluster over embedded etcd. Reachable only via Tailscale (public
-SSH/API are closed). Auto-upgrades OS and k3s unattended; reboots are
-coordinated by `kured`, which only runs on the control planes' transactional
-OS (openSUSE Leap Micro) — not applicable to NixOS hosts.
+A physical machine managed by this flake, defined by `hosts/<name>/` and a
+matching `nixosConfigurations.<name>` in `flake.nix`. Currently one:
+`liberty-prime`, a mini PC (4-core i5-4570T, 16 GB RAM, 512 GB SSD) running
+plain NixOS. It has no Kubernetes; apps are native NixOS services bound to
+`127.0.0.1` and exposed through Tailscale.
 
-## Agent node
+## App
 
-A `k3s` node with `role = agent`: joins an existing cluster, runs
-workloads, does not participate in etcd/control-plane duties. The
-Hetzner cluster currently has zero agent nodes (`agent_nodepools = []`);
-`k3s-agent-hml` is the first.
+A service running directly on a host via its nixpkgs NixOS module
+(`services.paperless`, `services.miniflux`, …), not a container and not a
+Kubernetes workload. Each app picks a loopback port, gets a `svc:` endpoint
+on the tailnet, and (by decision, not by tooling) has no backup.
 
-## Home node
+## Tailscale Service (`svc:`)
 
-`k3s-agent-hml` — the physical mini PC running NixOS, joined to the
-Hetzner cluster as a k3s agent over Tailscale. Distinguished from the
-control planes by: unmanaged physical hardware (not cloud-provisioned),
-consumer-grade network reliability/bandwidth, and no kured-based upgrade
-coordination (see [[0002]]). Tainted
-(`node-role.kubernetes.io/home=true:NoSchedule`) so only workloads that
-explicitly tolerate a home node get scheduled there.
+A tailnet-side name (`https://<name>.<tailnet>.ts.net`) that proxies to a
+loopback port on a host, declared in Nix via
+`services.tailscale.serve.services.<name>.endpoints`. The NixOS module only
+writes the serve config; the service definition and approval live in
+Tailscale's control plane. Requires a tagged host and Tailscale ≥ 1.86.
 
-## Flannel node-ip
+## sops secret
 
-The address each node registers with k3s/flannel for pod-network (CNI)
-routing — distinct from the node's Tailscale IP or any address used for
-kubectl/API access. Control planes register their Hetzner private-network
-IP (`eth1`); the home node registers its Tailscale IP. See
-[ADR 0001](docs/adr/0001-tailscale-subnet-routes-for-home-agent-pod-network.md)
-for why the home node also needs a Tailscale-advertised route to the
-control planes' flannel node-ips, not just the reverse.
+A key in `hosts/<host>/secrets.yaml`, encrypted to that host's
+SSH-host-key-derived age key plus the recovery key in `.sops.yaml`,
+materialized at activation under `/run/secrets/<name>` (root-owned `0400`
+unless a module overrides `owner`). Declared in the module that consumes
+it, never in a shared list.
 
-## Join token / auth key
+## Recovery key
 
-Two distinct secrets, both delivered via sops-nix, never in git plaintext:
-- **k3s token** — lets an agent register with a control plane's server API.
-- **Tailscale auth key** — lets a device join the tailnet. The home node
-  uses a reusable, non-ephemeral key (matching the control planes'
-  convention) and a dedicated ACL tag (`tag:k8s-home-agent`), not the
-  user's personal Tailscale identity.
+The `sterling_mbp` age recipient in `.sops.yaml`, whose private key is kept
+in 1Password. It exists so a dead host disk doesn't make every secret in
+this repo unrecoverable — the host's own key is derived from its SSH host
+key, which lives on that disk.
+
+## Unattended upgrade
+
+`system.autoUpgrade` in `modules/auto-upgrade.nix`: weekly, pull-based,
+`allowReboot = true`, fetching this private flake with the
+`github-access-tokens` nix.conf fragment. The only automated lifecycle
+mechanism on the host.
+
+## Retired: k3s agent
+
+Until 2026-11, `liberty-prime` (then named `k3s-agent-hml`) joined a
+3-control-plane k3s cluster on Hetzner as an agent node over Tailscale. The
+role was removed when the apps it hosted either moved to a VPS or were
+deleted — see [ADR 0003](docs/adr/0003-pure-nixos-over-k3s-on-the-home-host.md).
+Terms that belonged to it (control plane, agent node, flannel node-ip, join
+token, drain hook, gVisor runtime class) are historical and live in ADR
+0001/0002 and the cluster-side repo, not here.
 
 ## Related repositories
 
-- [homelab-k8s](https://github.com/jrang188/homelab-k8s) — Helm chart repository
-  defining cluster workloads and services.
 - [opentofu-infra](https://github.com/jrang188/opentofu-infra) — OpenTofu/Terraform
-  code provisioning the Hetzner k3s control planes using the `kube-hetzner` module.
+  code provisioning the now-retired Hetzner k3s control planes using the
+  `kube-hetzner` module. No longer a dependency of this flake.

@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR 0003](0003-pure-nixos-over-k3s-on-the-home-host.md)
+(2026-11-28). `system.autoUpgrade` survives; the drain/uncordon hook did
+not, because there is no cluster left to drain from. Kept as history.
 
 ## Context
 

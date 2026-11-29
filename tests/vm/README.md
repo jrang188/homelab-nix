@@ -6,20 +6,29 @@ build/run these locally — they run in CI (`.github/workflows/ci.yml`) on a
 Linux runner instead. `nix eval .#checks.x86_64-linux.<name>.drvPath` still
 works locally and catches wiring/eval errors without needing to build.
 
-- **services-active.nix** — boots `modules/tailscale.nix` +
-  `modules/k3s-agent.nix` together, asserts `tailscaled.service` and
-  `k3s.service` both reach `active`, and that the generated
-  `/run/k3s/config.yaml` has the expected taint/label. `serverAddr` points
-  at an unreachable address on purpose: a real join to the actual Hetzner
-  cluster isn't reachable from an isolated test VM. That part is a manual
-  smoke test after the real host is installed.
 - **secrets-decrypt.nix** — boots `modules/secrets.nix` with a throwaway
   age key (`fixtures/test-age-key.txt`, safe to commit — it only decrypts
   `fixtures/secrets.yaml`, which holds dummy values), asserts the decrypted
-  secrets exist at `/run/secrets/*` with the expected contents and `0400
+  secret exists at `/run/secrets/*` with the expected contents and `0400
   root` permissions.
 
-Neither test exercises the real Tailscale auth key or k3s join token —
-those stay in `hosts/k3s-agent-hml/secrets.yaml` (not yet created; see that
-directory's notes), encrypted to the real host's own age key once it
-exists.
+## Rule: every declared secret needs a fixture entry
+
+A secret declared in `sops.secrets.<name>` but absent from whatever sops
+file is in play fails at **activation**, not at eval time. That means
+`nix flake check --no-build` will happily pass while the VM test (or the
+real host) dies during boot.
+
+The fixture is encrypted to the committed throwaway key only:
+
+```
+SOPS_AGE_KEY_FILE=tests/vm/fixtures/test-age-key.txt sops tests/vm/fixtures/secrets.yaml
+```
+
+When adding a module that declares a secret to a VM test, add the dummy
+value here in the same commit. Secrets consumed only by modules a test
+doesn't import (e.g. `modules/auto-upgrade.nix`) don't need an entry.
+
+Neither the fixture nor these tests touch the real host's secrets — those
+live in `hosts/liberty-prime/secrets.yaml`, encrypted to the host's
+SSH-host-key-derived age key plus the recovery key in `.sops.yaml`.

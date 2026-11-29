@@ -4,11 +4,15 @@ NixOS host configurations for the homelab, as a Nix flake. Structured
 multi-host-ready (`hosts/<name>/` per machine, shared `modules/`) even
 though there's currently one host:
 
-- **`k3s-agent-hml`** — a physical mini PC joining an existing
-  3-control-plane k3s cluster on Hetzner (provisioned separately by
-  `../opentofu-infra`) as a k3s agent, over Tailscale. See
-  [`docs/adr/`](docs/adr/) for why it's built the way it is, and
-  [`CONTEXT.md`](CONTEXT.md) for the vocabulary used throughout.
+- **`liberty-prime`** — a physical mini PC (4-core i5-4570T, 16 GB,
+  512 GB SSD) running plain NixOS. No Kubernetes: it hosts apps as native
+  NixOS services, exposed to the tailnet only. See [`docs/adr/`](docs/adr/)
+  for why, and [`CONTEXT.md`](CONTEXT.md) for the vocabulary used
+  throughout.
+
+The Hetzner k3s cluster and the sibling `homelab-k8s` repo this host used
+to join are retired from this host's point of view — see
+[ADR 0003](docs/adr/0003-pure-nixos-over-k3s-on-the-home-host.md).
 
 ## Using this flake
 
@@ -26,8 +30,8 @@ with `gh run list` / `gh run view` after pushing. `nix eval` still verifies
 config wiring locally without building, e.g.:
 
 ```
-nix eval .#nixosConfigurations.k3s-agent-hml.config.system.autoUpgrade.dates
-nix eval .#checks.x86_64-linux.services-active.drvPath
+nix eval .#nixosConfigurations.liberty-prime.config.networking.hostName
+nix eval .#checks.x86_64-linux.secrets-decrypt.drvPath
 ```
 
 **Edit a host's secrets** (sops-nix, age key derived from that host's own
@@ -52,26 +56,23 @@ hardcodes `system = "x86_64-linux"` once, shared across
 needs that generalized first.
 
 See [`CLAUDE.md`](CLAUDE.md) / [`AGENTS.md`](AGENTS.md) for the fuller
-architecture notes (secrets flow, the kured replacement, the cluster
-networking constraint) aimed at coding agents working in this repo.
+architecture notes (secrets flow, unattended upgrades, the accepted
+unencrypted-disk risk) aimed at coding agents working in this repo.
 
-## Next steps for k3s-agent-hml
+## Renaming a host
 
-Not live yet. In order:
+The host name appears in five places and they must move together:
 
-1. **Physical install** — fill in the placeholders (`REPLACE_ME`/`TODO` in
-   `hosts/k3s-agent-hml/`: real disk ID, control-plane Tailscale hostname,
-   your SSH key), then run the install command above.
-2. **Create its secrets** — `hosts/k3s-agent-hml/secrets.yaml` doesn't
-   exist yet; it needs the host's real SSH key, which only exists after
-   step 1.
-3. **One-time cluster-side setup** — a drain-scoped ServiceAccount for the
-   reboot hook, created directly on the cluster.
-4. **Companion change in `../opentofu-infra`** — advertise the Hetzner
-   private network over Tailscale
-   ([ADR 0001](docs/adr/0001-tailscale-subnet-routes-for-home-agent-pod-network.md)),
-   or this node's own pods can't reach cluster-hosted services even though
-   the node itself joins fine.
+1. `hosts/<name>/` (the directory, including `secrets.yaml`),
+2. `networking.hostName` in that host's `configuration.nix`,
+3. the `nixosConfigurations.<name>` attribute in `flake.nix`,
+4. the `path_regex` in `.sops.yaml`,
+5. `--hostname=<name>` in `modules/tailscale.nix` (the tailnet device name
+   is otherwise sticky — `extraSetFlags` apply it via `tailscale set`).
 
-Full checklist with exact commands/manifests:
-[`hosts/k3s-agent-hml/README.md`](hosts/k3s-agent-hml/README.md).
+The age key is derived from the SSH host key, which a rename doesn't
+touch, so no re-encryption is needed. Leave a
+`nixosConfigurations.<old-name> = self.nixosConfigurations.<new-name>;`
+alias in `flake.nix` for one release, because the host's own
+`nixos-upgrade.timer` still asks for the old attribute until it has
+switched.

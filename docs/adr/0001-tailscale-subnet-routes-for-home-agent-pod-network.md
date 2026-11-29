@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted
+Superseded by [ADR 0003](0003-pure-nixos-over-k3s-on-the-home-host.md)
+(2026-11-28). The home host no longer joins the cluster, so it no longer
+needs pod-network routes to it. Kept as history.
 
 ## Context
 

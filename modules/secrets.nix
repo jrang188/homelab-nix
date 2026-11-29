@@ -12,8 +12,4 @@
     owner = "root";
     mode = "0400";
   };
-  sops.secrets."k3s-token" = {
-    owner = "root";
-    mode = "0400";
-  };
 }
