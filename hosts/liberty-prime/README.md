@@ -48,6 +48,13 @@ Current keys:
   `modules/tailscale.nix`.
 - `grafana-secret-key`, `grafana-admin-password` — Grafana's signing key and
   admin login, read via `$__file{}`.
+- `miniflux-admin-user`, `miniflux-admin-password` — Miniflux's first admin,
+  rendered into an env file by a sops template.
+- `paperless-admin-password` — Paperless's initial superuser password, read by
+  `LoadCredential`. Editing it later does **not** change an existing password;
+  use `paperless-manage changepassword admin`.
+- `pocket-id-encryption-key` — 32 bytes of base64 that encrypt Pocket ID's
+  signing material. Losing it means re-registering every OIDC client.
 - `discord-webhook-url` — Alertmanager's Discord receiver; still the
   `REPLACE_ME` placeholder until a real webhook is pasted in.
 

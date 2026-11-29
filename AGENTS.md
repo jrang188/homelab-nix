@@ -46,12 +46,45 @@ the re-advertise ordering that services are easy to get wrong):
   machine holding the `sterling_mbp` recovery key (registered in
   `.sops.yaml`).
 - Rebuild the host: `nixos-rebuild switch --flake github:jrang188/homelab-nix#liberty-prime --refresh`
-  from the host itself. The GitHub token (below) lets root fetch this
-  private flake; there is no local Linux builder, so builds happen there.
+  from the host itself. The repo is public, so the fetch is anonymous and
+  there is no token to manage; there is no local Linux builder, so builds
+  happen there.
 - Install a host: `nix run github:nix-community/nixos-anywhere -- --flake
   .#<hostname> root@<installer-ip>`.
 
 ## Architecture
+
+### Apps and exposure
+
+Apps are native NixOS services, not containers. Each one does three things:
+
+- **Binds `127.0.0.1`.** The firewall trusts `tailscale0`, so any process on
+  `0.0.0.0` is reachable from the tailnet in plain HTTP, outside both the
+  Service and its ACL grant. Several modules default to `0.0.0.0` — Pocket ID's
+  `HOST`/`ACTORS_HOST`, Alertmanager's cluster port — so pin them explicitly.
+- **Exposes `homelab.tailscaleServices.<name>.port`**, which
+  `modules/tailscale-serve.nix` turns into
+  `tailscale serve --service=svc:<name> --https=443 http://127.0.0.1:<port>`.
+- **Has a `svc:` object tagged `tag:homelab-svc` created before the host
+  advertises it.** Approval is evaluated at advertise time and is never
+  retroactive; the runbook covers the recovery.
+
+| Service | Port | Module |
+|---|---|---|
+| Miniflux | 8080 | `modules/miniflux.nix` |
+| Grafana | 3000 | `modules/observability` |
+| Paperless-ngx | 28981 | `modules/paperless.nix` |
+| Pocket ID | 1411 | `modules/pocket-id.nix` |
+
+Prometheus (9090), Alertmanager (9093), node_exporter (9100), Loki (3100) and
+Alloy are loopback-only and reached through Grafana, which is the only one of
+them published. Paperless pulls in Tika (9998) and Gotenberg (3001) for
+office/e-mail imports.
+
+When adding an app, sweep for stray listeners before calling it done:
+`ss -ltnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\])'` — the only
+acceptable answers are `:22` and tailscaled's peerapi. That sweep is how
+Alertmanager's gossip port was caught.
 
 ### Secrets flow (sops-nix)
 
@@ -121,6 +154,12 @@ architecture (e.g. aarch64) needs that generalized, not just a new
 conventions in `docs/agents/domain.md` — read both before cross-cutting
 changes. Issue tracking and triage conventions (GitHub Issues via `gh`) are
 in `docs/agents/`.
+
+Direction-of-travel documents: `codemap.md` (repo atlas), `modules/codemap.md`
+(every module, its port and its secrets) and `docs/codemap.md` (ADRs and
+runbooks). Update them in the same commit as the code they describe —
+`modules/codemap.md`'s port table is the fastest way to see whether a listener
+audit still matches the config.
 
 ### Issue tracker
 

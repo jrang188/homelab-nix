@@ -14,6 +14,37 @@ The Hetzner k3s cluster and the sibling `homelab-k8s` repo this host used
 to join are retired from this host's point of view — see
 [ADR 0003](docs/adr/0003-pure-nixos-over-k3s-on-the-home-host.md).
 
+## What runs here
+
+Each app is a native NixOS service on loopback, published as a Tailscale
+Service; TLS terminates in Tailscale, so nothing needs a reverse proxy or a
+public port.
+
+| Service | URL (tailnet only) | Loopback port |
+|---|---|---|
+| Miniflux (RSS) | `https://miniflux.tail8255cc.ts.net` | 8080 |
+| Grafana | `https://grafana.tail8255cc.ts.net` | 3000 |
+| Paperless-ngx (documents) | `https://paperless.tail8255cc.ts.net` | 28981 |
+| Pocket ID (passkey SSO) | `https://pocket-id.tail8255cc.ts.net` | 1411 |
+
+Supporting services are also loopback-only, but reached by another service
+rather than published: Prometheus (9090), Alertmanager (9093), node_exporter
+(9100, scraped by Prometheus), Loki (3100) with Alloy shipping the systemd
+journal into it, and Paperless's Tika (9998) and Gotenberg (3001). Grafana is
+the only one of these with a Tailscale Service.
+
+Verify the app layer from any tailnet machine — use GET, not `curl -I`, since
+Granian and Pocket ID do not answer HEAD promptly:
+
+```
+for u in miniflux grafana paperless pocket-id; do
+  printf '%-10s ' "$u"
+  curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "https://$u.tail8255cc.ts.net/"
+done
+```
+
+See [`codemap.md`](codemap.md) for a directory-level map of the repo.
+
 ## Using this flake
 
 ```
@@ -68,12 +99,18 @@ control-plane objects, so they live in the sibling
 plus one line of Nix. The ACL is written once: every service carries
 `tag:homelab-svc`, covered by a tag-based grant and auto-approver.
 
+That root has **not been applied**. The four current objects were created by
+hand, so until it is, adding an app needs the manual step in the runbook rather
+than `tofu apply`.
+
 The host side is `modules/tailscale-serve.nix`, which generates
 `homelab.tailscaleServices.<name>.port` units. A node advertises a Service but
 cannot create it, which is why the objects live in the other repo.
 
 The manual equivalent — console or API, no OpenTofu — is
-[`docs/runbooks/tailscale-services.md`](docs/runbooks/tailscale-services.md).
+[`docs/runbooks/tailscale-services.md`](docs/runbooks/tailscale-services.md):
+create the object and tag it **before** rebuilding, or the advertisement is
+dropped and needs a clear-and-re-advertise afterwards.
 
 ## Renaming a host
 

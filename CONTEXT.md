@@ -15,6 +15,15 @@ A service running directly on a host via its nixpkgs NixOS module
 Kubernetes workload. Each app picks a loopback port, gets a `svc:` endpoint
 on the tailnet, and (by decision, not by tooling) has no backup.
 
+## Loopback-only
+
+The binding rule every app follows: listen on `127.0.0.1`, never `0.0.0.0`.
+`tailscale0` is a trusted interface, so a process on `0.0.0.0` is reachable from
+the tailnet in plain HTTP — outside both its Tailscale Service and the ACL grant
+that protects it. Several NixOS modules default to `0.0.0.0` (Pocket ID's
+`HOST`/`ACTORS_HOST`, Alertmanager's HA cluster port), so the bind has to be
+stated, then verified with a listener sweep rather than assumed.
+
 ## Tailscale Service (`svc:`)
 
 A tailnet-side name (`https://<name>.<tailnet>.ts.net`) that proxies to a
