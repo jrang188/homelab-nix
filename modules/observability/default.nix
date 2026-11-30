@@ -55,6 +55,35 @@ let
       relabel_rules = loki.relabel.journal.rules
     }
   '';
+
+  lokiRules = pkgs.writeTextDir "liberty-prime.yaml" ''
+    groups:
+      - name: liberty-prime-logs
+        rules:
+          - alert: KernelOOMKilled
+            expr: sum(count_over_time({host="${config.networking.hostName}", identifier="kernel"} |= "Out of memory"[5m])) > 0
+            for: 2m
+            labels:
+              severity: warning
+            annotations:
+              summary: "Kernel OOM kill recorded in the journal"
+              description: >-
+                The kernel logged an out-of-memory kill. Memory-percentage
+                alerts do not catch the moment of a kill; `journalctl -k`
+                for the victim process.
+
+          - alert: LogPipelineSilent
+            expr: absent_over_time({host="${config.networking.hostName}"}[10m]) == 1
+            for: 5m
+            labels:
+              severity: warning
+            annotations:
+              summary: "No journal entries have reached Loki for 15 minutes"
+              description: >-
+                Alloy can run while silently reading nothing (the adm-group
+                failure mode); this is the only alert that notices. Check
+                `systemctl status alloy` and the alloy job in Prometheus.
+  '';
 in
 {
   options.homelab.observability.alloyConfigFile = lib.mkOption {
@@ -248,9 +277,18 @@ in
           delete_request_store = "filesystem";
         };
 
-        ruler.storage = {
-          type = "local";
-          local.directory = "/var/lib/loki/rules";
+        # Log-based alerts. Rules live in the store (read-only is fine for the
+        # local ruler) so they are declarative with the rest of this module;
+        # rule_path is scratch space the ruler writes snapshots to, and
+        # alertmanager_url makes the ruler deliver through the same
+        # Alertmanager — and Discord receiver — as the metric alerts.
+        ruler = {
+          rule_path = "/var/lib/loki/rules-temp";
+          alertmanager_url = "http://127.0.0.1:${toString alertmanagerPort}";
+          storage = {
+            type = "local";
+            local.directory = "${lokiRules}";
+          };
         };
       };
     };
