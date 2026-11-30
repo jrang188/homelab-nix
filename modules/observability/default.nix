@@ -144,6 +144,12 @@ in
           ];
         }
         {
+          job_name = "smartctl";
+          static_configs = [
+            { targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.smartctl.port}" ]; }
+          ];
+        }
+        {
           job_name = "alertmanager";
           static_configs = [ { targets = [ "127.0.0.1:${toString alertmanagerPort}" ]; } ];
         }
@@ -178,6 +184,15 @@ in
         "systemd"
         "processes"
       ];
+    };
+
+    # The host's only disk is a single SATA SSD with no backup (ADR-0004);
+    # SMART health is the earliest warning a dying drive can give. The
+    # exporter module defaults to 0.0.0.0 — pin loopback like everything
+    # else here. Port defaults to 9633.
+    services.prometheus.exporters.smartctl = {
+      enable = true;
+      listenAddress = "127.0.0.1";
     };
 
     services.prometheus.alertmanager = {

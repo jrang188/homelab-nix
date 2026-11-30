@@ -21,7 +21,7 @@ importing the same modules.
 | `miniflux.nix` | RSS reader. `ADMIN_USERNAME`/`ADMIN_PASSWORD` via a sops template, `BASE_URL` from the tailnet domain, shared DB. | 8080 | `miniflux-admin-user`, `miniflux-admin-password` | `miniflux` |
 | `paperless.nix` | Document archive. PostgreSQL via the shared server, `domain` for absolute URLs, superuser password through `LoadCredential`, Tika + Gotenberg for office/e-mail imports. | 28981 | `paperless-admin-password` | `paperless` |
 | `pocket-id.nix` | Passkey OIDC provider. SQLite in `/var/lib/pocket-id`, `HOST`/`ACTORS_HOST` pinned to loopback, `TRUST_PROXY` for Serve, encryption key as a systemd credential. | 1411 | `pocket-id-encryption-key` | `pocket-id` |
-| `observability/default.nix` | Prometheus + node_exporter + Alertmanager, Grafana with provisioned datasources/dashboards, Loki + Alloy for logs. | see table below | `grafana-secret-key`, `grafana-admin-password`, `discord-webhook-url` | `grafana` |
+| `observability/default.nix` | Prometheus + node_exporter + smartctl exporter + Alertmanager, Grafana with provisioned datasources/dashboards, Loki + Alloy for logs, and the Loki ruler's log-based alerts delivered through Alertmanager. | see table below | `grafana-secret-key`, `grafana-admin-password`, `discord-webhook-url` | `grafana` |
 | `observability/alerts.yml` | Prometheus alert rules. | — | — | — |
 | `observability/dashboards/liberty-prime.json` | Provisioned dashboard, mounted read-only by Grafana. | — | — | — |
 
@@ -40,6 +40,7 @@ Everything below is `127.0.0.1` (or `[::ffff:127.0.0.1]` for Tika) on purpose.
 | 9090 | prometheus | `observability` |
 | 9093 | alertmanager (web) | `observability` |
 | 9100 | node_exporter | `observability` |
+| 9633 | smartctl exporter | `observability` |
 | 9998 | tika | `observability` via `paperless.nix` |
 | 12345 | alloy (own UI) | `observability` |
 | 28981 | paperless (granian) | `paperless.nix` |
