@@ -141,9 +141,15 @@ pkgs.testers.nixosTest {
     # set and the per-app LogQL queries (and KernelOOMKilled) silently never
     # fire.
     machine.wait_for_unit("alloy.service")
+    # Alloy annotates every component metric with component_id/component_path
+    # labels, so the exposition line is
+    # `...total{component_id="...",component_path="/"} 42` — the label block
+    # must be optional in the pattern or the grep never matches (the
+    # journal tailer can be perfectly healthy and the CI run still hangs to
+    # the 900s timeout on a zero-match).
     machine.wait_until_succeeds(
         "curl -fsS http://127.0.0.1:12345/metrics "
-        "| grep -E 'loki_source_journal_target_lines_total [1-9]'"
+        "| grep -E 'loki_source_journal_target_lines_total([{][^}]*[}])? [1-9]'"
     )
     machine.succeed("systemd-run --unit=vmtest-probe --wait --collect echo alloy-relabel-probe")
     probe_ts = time.time_ns()
