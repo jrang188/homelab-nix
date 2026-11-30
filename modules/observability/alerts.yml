@@ -51,3 +51,44 @@ groups:
             A unit has been in the failed state for 5 minutes. `systemctl
             status {{ $labels.name }}` for the reason; `systemctl reset-failed`
             clears it once fixed.
+
+      - alert: PrometheusAlertDeliveryFailing
+        expr: rate(alertmanager_notifications_failed_total[5m]) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Alertmanager has been failing to deliver notifications"
+          description: >-
+            alertmanager_notifications_failed_total has been rising for 10
+            minutes. Every alert in this file reaches Discord through this
+            one path: when it fails, nothing pages. Check Alertmanager logs
+            and the webhook.
+
+      - alert: StackComponentDown
+        expr: sum by (job) (up{job=~"alertmanager|loki|grafana|alloy"}) == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} is not scrapeable on {{ $labels.instance }}"
+          description: >-
+            A component of the observability stack itself has been down for
+            5 minutes, so its dashboards, alerts or log queries are
+            degraded. `systemctl status {{ $labels.job }}` on the host.
+
+      - alert: DiskFillingUpFast
+        expr: |
+          predict_linear(
+            node_filesystem_free_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}[6h],
+            24 * 3600
+          ) < 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Root filesystem on {{ $labels.instance }} trending full within 24h"
+          description: >-
+            Extrapolating the last 6 hours puts the root filesystem at
+            zero free bytes within 24 hours. The 15% DiskFillingUp alert is
+            too slow for a fill-up at this rate (no backup, ADR-0004).

@@ -114,6 +114,22 @@ in
             { targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.node.port}" ]; }
           ];
         }
+        {
+          job_name = "alertmanager";
+          static_configs = [ { targets = [ "127.0.0.1:${toString alertmanagerPort}" ]; } ];
+        }
+        {
+          job_name = "loki";
+          static_configs = [ { targets = [ "127.0.0.1:${toString lokiPort}" ]; } ];
+        }
+        {
+          job_name = "grafana";
+          static_configs = [ { targets = [ "127.0.0.1:${toString grafanaPort}" ]; } ];
+        }
+        {
+          job_name = "alloy";
+          static_configs = [ { targets = [ "127.0.0.1:12345" ]; } ];
+        }
       ];
 
       alertmanagers = [
