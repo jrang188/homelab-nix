@@ -44,8 +44,21 @@ in
         LISTEN_ADDR = "127.0.0.1:${toString port}";
         BASE_URL = cfg.baseUrl;
         RUN_MIGRATIONS = true;
+        # /metrics rides the same loopback listener; METRICS_ALLOWED_NETWORKS
+        # defaults to 127.0.0.1/8, so nothing new is exposed. ("1", not
+        # `true`: this module's freeform config only accepts strings/ints.)
+        METRICS_COLLECTOR = "1";
       };
     };
+
+    # Contribute its own scrape job when the observability stack is on.
+    # Miniflux's /metrics lives on its existing loopback listener.
+    services.prometheus.scrapeConfigs = lib.mkIf config.services.prometheus.enable [
+      {
+        job_name = "miniflux";
+        static_configs = [ { targets = [ "127.0.0.1:${toString port}" ]; } ];
+      }
+    ];
 
     homelab.tailscaleServices.miniflux.port = port;
   };
