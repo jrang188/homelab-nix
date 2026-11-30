@@ -98,13 +98,6 @@
       "sourceType": "github",
       "skillPath": "skills/tailscale/SKILL.md",
       "computedHash": "2b491704b75283ac4a3f5da8181b590e367d6885d325e7bcf385b853a7718591"
-    },
-    "tempo": {
-      "source": "grafana/skills",
-      "commit": "8fb72a527961f05e708f53d2a0500709e12d7970",
-      "sourceType": "github",
-      "skillPath": "skills/grafana-lgtm/tempo/SKILL.md",
-      "computedHash": "6e96f6b216660cb1bff0756615912cba969c5328195a1ef88847f4ef09028d62"
     }
   }
 }
