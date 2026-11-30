@@ -12,6 +12,35 @@ works locally and catches wiring/eval errors without needing to build.
   secret exists at `/run/secrets/*` with the expected contents and `0400
   root` permissions.
 
+- **observability.nix** — boots `modules/observability` (plus
+  `modules/tailscale-serve.nix` for the `tailscaleServices` option it
+  assigns, *not* `modules/tailscale.nix` — that would start the tailscale
+  daemon and need an authkey). Covers what eval can't:
+  - activation of all four observability secrets (`grafana-secret-key`,
+    `grafana-admin-password`, and the two webhook URLs that reach Alertmanager
+    through the `alertmanager-env` sops template, `discord-webhook-url` and
+    `healthchecks-ping-url`);
+  - Grafana serving `/api/health`, with the provisioned dashboard readable
+    over the API as admin and containing the current revision's panels;
+  - Prometheus scraping `up{job="node"}` and having loaded the `alerts.yml`
+    rules;
+  - Alertmanager accepting its env-substituted config (the `$DISCORD_WEBHOOK`
+    and `$HEALTHCHECKS_PING` placeholders are only valid after `envsubst`, so
+    nothing at build time checks it);
+  - a direct Loki push/query round-trip, and then a journal entry pushed by
+    Alloy that is queried back *through its promoted `unit` label* — the
+    assertion that the relabel rules in the Alloy config actually landed;
+  - the Loki ruler having loaded its LogQL rules;
+  - the smartctl exporter unit running and being scrapeable (QEMU disks give
+    it no SMART data, so only the scrape is asserted).
+
+Grafana's sops secrets are what make the module's `$__file{}` settings resolve
+at startup, so a broken secrets path fails this test at activation rather than
+at eval time.
+
+Both tests run in CI only (see above); locally they are eval-checked with
+`nix eval .#checks.x86_64-linux.<name>.drvPath`.
+
 ## Rule: every declared secret needs a fixture entry
 
 A secret declared in `sops.secrets.<name>` but absent from whatever sops
@@ -19,7 +48,10 @@ file is in play fails at **activation**, not at eval time. That means
 `nix flake check --no-build` will happily pass while the VM test (or the
 real host) dies during boot.
 
-The fixture is encrypted to the committed throwaway key only:
+The fixture is encrypted to the committed throwaway key only and currently
+holds `tailscale-authkey` plus the observability dummies
+(`grafana-secret-key`, `grafana-admin-password`, `discord-webhook-url`,
+`healthchecks-ping-url`):
 
 ```
 SOPS_AGE_KEY_FILE=tests/vm/fixtures/test-age-key.txt sops tests/vm/fixtures/secrets.yaml
@@ -29,6 +61,15 @@ When adding a module that declares a secret to a VM test, add the dummy
 value here in the same commit. Secrets consumed only by modules a test
 doesn't import (e.g. a host-only module with its own secrets) don't need an
 entry.
+
+To re-encrypt (keep the plaintext outside the repo so it can never be staged
+by accident; `--filename-override` is required because `.sops.yaml`'s
+creation rule matches the *fixture* path, not the plaintext's):
+
+```
+sops --encrypt --filename-override tests/vm/fixtures/secrets.yaml \
+  /outside/the/repo/plaintext.yaml > tests/vm/fixtures/secrets.yaml
+```
 
 Neither the fixture nor these tests touch the real host's secrets — those
 live in `hosts/liberty-prime/secrets.yaml`, encrypted to the host's

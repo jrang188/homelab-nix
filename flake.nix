@@ -36,6 +36,18 @@
 
       checks.${system} = {
         secrets-decrypt = import ./tests/vm/secrets-decrypt.nix { inherit pkgs sops-nix disko; };
+
+        observability = import ./tests/vm/observability.nix { inherit pkgs sops-nix disko; };
+
+        # `alloy validate` on the store-path config exposed by the module.
+        # The NixOS alloy module has no checkConfig of its own (see the
+        # comment in modules/observability/default.nix).
+        alloy-config = pkgs.runCommand "alloy-config-validate"
+          { nativeBuildInputs = [ pkgs.grafana-alloy ]; }
+          ''
+            alloy validate ${self.nixosConfigurations.liberty-prime.config.homelab.observability.alloyConfigFile}
+            touch $out
+          '';
       };
     };
 }
