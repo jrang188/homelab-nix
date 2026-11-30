@@ -112,9 +112,12 @@ in
     # config through envsubst from `environmentFile` into the unit's private
     # tmpfs instead, and systemd reads the environment file as root.
     sops.secrets."discord-webhook-url" = { };
+    # The deadman URL the Watchdog heartbeat pings; delivered the same way.
+    sops.secrets."healthchecks-ping-url" = { };
     sops.templates."alertmanager-env" = {
       content = ''
         DISCORD_WEBHOOK=${config.sops.placeholder."discord-webhook-url"}
+        HEALTHCHECKS_PING=${config.sops.placeholder."healthchecks-ping-url"}
       '';
       restartUnits = [ "alertmanager.service" ];
     };
@@ -208,8 +211,9 @@ in
 
       environmentFile = config.sops.templates."alertmanager-env".path;
 
-      # The config contains `$DISCORD_WEBHOOK`, which is not a URL until
-      # envsubst runs at unit start, so amtool cannot validate it at build time.
+      # The config contains `$DISCORD_WEBHOOK` and `$HEALTHCHECKS_PING`,
+      # which are not URLs until envsubst runs at unit start, so amtool
+      # cannot validate it at build time.
       checkConfig = false;
 
       configuration = {
@@ -219,6 +223,19 @@ in
           group_wait = "30s";
           group_interval = "5m";
           repeat_interval = "4h";
+          routes = [
+            {
+              # The Watchdog heartbeat goes only to the external deadman
+              # service: a host that dies takes Prometheus and Alertmanager
+              # with it, so the *absence* of this ping is the one signal
+              # nothing on this host can emit.
+              receiver = "deadman";
+              matchers = [ "alertname=\"Watchdog\"" ];
+              group_wait = "0s";
+              # The Healthchecks check's period is ~1 day; stay below it.
+              repeat_interval = "24h";
+            }
+          ];
         };
         receivers = [
           {
@@ -227,6 +244,16 @@ in
               {
                 webhook_url = "$DISCORD_WEBHOOK";
                 send_resolved = true;
+              }
+            ];
+          }
+          {
+            name = "deadman";
+            webhook_configs = [
+              {
+                url = "$HEALTHCHECKS_PING";
+                # vector(1) never resolves; this receiver only ever fires.
+                send_resolved = false;
               }
             ];
           }

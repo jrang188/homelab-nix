@@ -21,7 +21,7 @@ importing the same modules.
 | `miniflux.nix` | RSS reader. `ADMIN_USERNAME`/`ADMIN_PASSWORD` via a sops template, `BASE_URL` from the tailnet domain, shared DB, native `/metrics` on its loopback listener contributed as a Prometheus scrape job. | 8080 | `miniflux-admin-user`, `miniflux-admin-password` | `miniflux` |
 | `paperless.nix` | Document archive. PostgreSQL via the shared server, `domain` for absolute URLs, superuser password through `LoadCredential`, Tika + Gotenberg for office/e-mail imports. | 28981 | `paperless-admin-password` | `paperless` |
 | `pocket-id.nix` | Passkey OIDC provider. SQLite in `/var/lib/pocket-id`, `HOST`/`ACTORS_HOST` pinned to loopback, `TRUST_PROXY` for Serve, encryption key as a systemd credential. | 1411 | `pocket-id-encryption-key` | `pocket-id` |
-| `observability/default.nix` | Prometheus + node_exporter + smartctl exporter + Alertmanager, Grafana with provisioned datasources/dashboards, Loki + Alloy for logs, and the Loki ruler's log-based alerts delivered through Alertmanager. | see table below | `grafana-secret-key`, `grafana-admin-password`, `discord-webhook-url` | `grafana` |
+| `observability/default.nix` | Prometheus + node_exporter + smartctl exporter + Alertmanager, Grafana with provisioned datasources/dashboards, Loki + Alloy for logs, the Loki ruler's log-based alerts delivered through Alertmanager, and the always-firing Watchdog heartbeat routed to an external deadman service. | see table below | `grafana-secret-key`, `grafana-admin-password`, `discord-webhook-url`, `healthchecks-ping-url` | `grafana` |
 | `observability/alerts.yml` | Prometheus alert rules. | — | — | — |
 | `observability/dashboards/liberty-prime.json` | Provisioned dashboard, mounted read-only by Grafana. | — | — | — |
 

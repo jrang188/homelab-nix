@@ -105,3 +105,19 @@ groups:
             backup and no second disk (ADR-0004) this is the earliest
             warning a dying drive can give: plan the replacement now.
             `smartctl -a /dev/<device>` for the details.
+
+      # Always firing. Alertmanager routes it solely to the external deadman
+      # service once a day; if the host — or any part of the alerting path —
+      # dies, the pings stop and the deadman service raises the alarm. This
+      # is the only alert that can notice a dead host, because everything
+      # else runs on it.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: "Always-firing heartbeat; the deadman receiver must keep receiving it"
+          description: >-
+            Expected to fire forever. No action on this alert itself: it is
+            the absence of its delivery — noticed by the external deadman
+            service — that means the host (or the alerting path) is gone.
