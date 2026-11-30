@@ -12,197 +12,35 @@ let
   prometheusPort = 9090;
   alertmanagerPort = 9093;
   lokiPort = 3100;
-in
-{
-  # Grafana resolves `$__file{}` at startup, so a rotated secret only takes
-  # effect after a restart. Both are read by the grafana user.
-  sops.secrets."grafana-secret-key" = {
-    owner = "grafana";
-    mode = "0400";
-    restartUnits = [ "grafana.service" ];
-  };
-  sops.secrets."grafana-admin-password" = {
-    owner = "grafana";
-    mode = "0400";
-    restartUnits = [ "grafana.service" ];
-  };
 
-  # Alertmanager is a DynamicUser unit, so it cannot reliably read a file
-  # owned by a user that only exists while the unit runs. nixpkgs feeds its
-  # config through envsubst from `environmentFile` into the unit's private
-  # tmpfs instead, and systemd reads the environment file as root.
-  sops.secrets."discord-webhook-url" = { };
-  sops.templates."alertmanager-env" = {
-    content = ''
-      DISCORD_WEBHOOK=${config.sops.placeholder."discord-webhook-url"}
-    '';
-    restartUnits = [ "alertmanager.service" ];
-  };
-
-  services.prometheus = {
-    enable = true;
-    listenAddress = "127.0.0.1";
-    port = prometheusPort;
-    retentionTime = "30d";
-    # No first-class option for the size cap.
-    extraFlags = [ "--storage.tsdb.retention.size=8GB" ];
-
-    globalConfig = {
-      scrape_interval = "30s";
-      evaluation_interval = "30s";
-    };
-
-    scrapeConfigs = [
-      {
-        job_name = "prometheus";
-        static_configs = [ { targets = [ "127.0.0.1:${toString prometheusPort}" ]; } ];
-      }
-      {
-        job_name = "node";
-        static_configs = [
-          { targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.node.port}" ]; }
-        ];
-      }
-    ];
-
-    alertmanagers = [
-      {
-        static_configs = [ { targets = [ "127.0.0.1:${toString alertmanagerPort}" ]; } ];
-      }
-    ];
-
-    # Checked with `promtool check rules` at build time.
-    ruleFiles = [ ./alerts.yml ];
-  };
-
-  services.prometheus.exporters.node = {
-    enable = true;
-    listenAddress = "127.0.0.1";
-    enabledCollectors = [
-      "systemd"
-      "processes"
-    ];
-  };
-
-  services.prometheus.alertmanager = {
-    enable = true;
-    listenAddress = "127.0.0.1";
-    port = alertmanagerPort;
-
-    # One instance, so there is nothing to gossip with. Without this, the
-    # module sets no --cluster.listen-address and Alertmanager binds its HA
-    # cluster port (9094) on 0.0.0.0 — a second, unauthenticated listener that
-    # the loopback-only convention would otherwise miss.
-    extraFlags = [ "--cluster.listen-address=" ];
-
-    environmentFile = config.sops.templates."alertmanager-env".path;
-
-    # The config contains `$DISCORD_WEBHOOK`, which is not a URL until
-    # envsubst runs at unit start, so amtool cannot validate it at build time.
-    checkConfig = false;
-
-    configuration = {
-      route = {
-        receiver = "discord";
-        group_by = [ "alertname" ];
-        group_wait = "30s";
-        group_interval = "5m";
-        repeat_interval = "4h";
-      };
-      receivers = [
-        {
-          name = "discord";
-          discord_configs = [
-            {
-              webhook_url = "$DISCORD_WEBHOOK";
-              send_resolved = true;
-            }
-          ];
-        }
-      ];
-    };
-  };
-
-  # Logs: Alloy ships the systemd journal into Loki. Both stay on loopback;
-  # Grafana proxies the read queries, so neither needs a Tailscale Service.
-  # Every app here logs to journald, so there is no per-app wiring.
-  #
-  # Retention is deliberately short: this disk has no backups (ADR-0004) and
-  # log volume is the fastest way to fill it. Loki's own module runs
-  # `loki -verify-config` at build time, so a bad pipeline fails the rebuild
-  # instead of quietly leaving the Logs panel empty.
-  services.loki = {
-    enable = true;
-    dataDir = "/var/lib/loki";
-    configuration = {
-      auth_enabled = false;
-      analytics.reporting_enabled = false;
-
-      server = {
-        http_listen_address = "127.0.0.1";
-        http_listen_port = lokiPort;
-        grpc_listen_address = "127.0.0.1";
-        grpc_listen_port = 9095;
-      };
-
-      common = {
-        instance_addr = "127.0.0.1";
-        path_prefix = "/var/lib/loki";
-        replication_factor = 1;
-        ring.kvstore.store = "inmemory";
-        storage.filesystem = {
-          chunks_directory = "/var/lib/loki/chunks";
-          rules_directory = "/var/lib/loki/rules";
-        };
-      };
-
-      schema_config.configs = [
-        {
-          from = "2026-01-01";
-          store = "tsdb";
-          object_store = "filesystem";
-          schema = "v13";
-          index = {
-            prefix = "index_";
-            period = "24h";
-          };
-        }
-      ];
-
-      limits_config = {
-        retention_period = "336h"; # 14 days
-        reject_old_samples = true;
-        reject_old_samples_max_age = "168h";
-      };
-
-      compactor = {
-        working_directory = "/var/lib/loki/compactor";
-        retention_enabled = true;
-        delete_request_store = "filesystem";
-      };
-
-      ruler.storage = {
-        type = "local";
-        local.directory = "/var/lib/loki/rules";
-      };
-    };
-  };
-
-  services.alloy = {
-    enable = true;
-  };
-
-  # This nixpkgs' Alloy module has no `checkConfig`, so the pipeline below is
-  # only checked by `alloy validate` when run by hand — see the runbook note in
-  # docs/runbooks/tailscale-services.md's sibling section on logs.
-
-  # The NixOS module puts Alloy in `systemd-journal` only; upstream asks for
-  # `adm` as well on distros whose journal files are root:adm.
-  systemd.services.alloy.serviceConfig.SupplementaryGroups = lib.mkAfter [ "adm" ];
-
-  environment.etc."alloy/config.alloy".text = ''
+  alloyConfig = pkgs.writeText "config.alloy" ''
     // Journal -> local Loki. `path` is left unset so Alloy discovers both
     // /var/log/journal and the volatile /run/log/journal.
+    //
+    // The NixOS alloy module does not validate this file; `checks.alloy-config`
+    // (flake.nix) runs `alloy validate` on it in CI. By hand:
+    //   nix shell github:NixOS/nixpkgs/0e251e24a4f24e036a084b6b4b2d2491af4167f4#grafana-alloy
+    //   alloy validate <this file>
+    loki.relabel "journal" {
+      forward_to = []
+
+      // Journal fields arrive as __journal_* internal labels and are dropped
+      // before the write to Loki unless promoted here. These three are what
+      // LogQL per-app and per-severity queries select on.
+      rule {
+        source_labels = ["__journal__systemd_unit"]
+        target_label  = "unit"
+      }
+      rule {
+        source_labels = ["__journal_syslog_identifier"]
+        target_label  = "identifier"
+      }
+      rule {
+        source_labels = ["__journal_priority_keyword"]
+        target_label  = "level"
+      }
+    }
+
     loki.write "local" {
       endpoint {
         url = "http://127.0.0.1:${toString lokiPort}/loki/api/v1/push"
@@ -213,64 +51,270 @@ in
       labels = {
         host = "${config.networking.hostName}",
       }
-      forward_to = [loki.write.local.receiver]
+      forward_to    = [loki.write.local.receiver]
+      relabel_rules = loki.relabel.journal.rules
     }
   '';
-
-  services.grafana = {
-    enable = true;
-    settings = {
-      server = {
-        http_addr = "127.0.0.1";
-        http_port = grafanaPort;
-        # TLS terminates at Tailscale Serve, so the default root_url
-        # (https://<domain>:<http_port>) would break redirects.
-        domain = "grafana.${config.homelab.tailnet.domain}";
-        root_url = "https://grafana.${config.homelab.tailnet.domain}/";
-      };
-      security = {
-        secret_key = "$__file{${config.sops.secrets."grafana-secret-key".path}}";
-        admin_password = "$__file{${config.sops.secrets."grafana-admin-password".path}}";
-      };
-      users.allow_sign_up = false;
-      analytics = {
-        reporting_enabled = false;
-        check_for_updates = false;
-      };
-    };
-
-    provision = {
-      datasources.settings.datasources = [
-        {
-          name = "Prometheus";
-          uid = "prometheus";
-          type = "prometheus";
-          access = "proxy";
-          url = "http://127.0.0.1:${toString prometheusPort}";
-          isDefault = true;
-          editable = false;
-        }
-        {
-          name = "Loki";
-          uid = "loki";
-          type = "loki";
-          access = "proxy";
-          url = "http://127.0.0.1:${toString lokiPort}";
-          editable = false;
-        }
-      ];
-      dashboards.settings.providers = [
-        {
-          name = "liberty-prime";
-          type = "file";
-          disableDeletion = true;
-          allowUiUpdates = false;
-          updateIntervalSeconds = 60;
-          options.path = ./dashboards;
-        }
-      ];
-    };
+in
+{
+  options.homelab.observability.alloyConfigFile = lib.mkOption {
+    type = lib.types.path;
+    readOnly = true;
+    default = alloyConfig;
+    description = "Store path of the Alloy config, for CI-time `alloy validate`.";
   };
 
-  homelab.tailscaleServices.grafana.port = grafanaPort;
+  config = {
+    # Grafana resolves `$__file{}` at startup, so a rotated secret only takes
+    # effect after a restart. Both are read by the grafana user.
+    sops.secrets."grafana-secret-key" = {
+      owner = "grafana";
+      mode = "0400";
+      restartUnits = [ "grafana.service" ];
+    };
+    sops.secrets."grafana-admin-password" = {
+      owner = "grafana";
+      mode = "0400";
+      restartUnits = [ "grafana.service" ];
+    };
+
+    # Alertmanager is a DynamicUser unit, so it cannot reliably read a file
+    # owned by a user that only exists while the unit runs. nixpkgs feeds its
+    # config through envsubst from `environmentFile` into the unit's private
+    # tmpfs instead, and systemd reads the environment file as root.
+    sops.secrets."discord-webhook-url" = { };
+    sops.templates."alertmanager-env" = {
+      content = ''
+        DISCORD_WEBHOOK=${config.sops.placeholder."discord-webhook-url"}
+      '';
+      restartUnits = [ "alertmanager.service" ];
+    };
+
+    services.prometheus = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      port = prometheusPort;
+      retentionTime = "30d";
+      # No first-class option for the size cap.
+      extraFlags = [ "--storage.tsdb.retention.size=8GB" ];
+
+      globalConfig = {
+        scrape_interval = "30s";
+        evaluation_interval = "30s";
+      };
+
+      scrapeConfigs = [
+        {
+          job_name = "prometheus";
+          static_configs = [ { targets = [ "127.0.0.1:${toString prometheusPort}" ]; } ];
+        }
+        {
+          job_name = "node";
+          static_configs = [
+            { targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.node.port}" ]; }
+          ];
+        }
+      ];
+
+      alertmanagers = [
+        {
+          static_configs = [ { targets = [ "127.0.0.1:${toString alertmanagerPort}" ]; } ];
+        }
+      ];
+
+      # Checked with `promtool check rules` at build time.
+      ruleFiles = [ ./alerts.yml ];
+    };
+
+    services.prometheus.exporters.node = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      enabledCollectors = [
+        "systemd"
+        "processes"
+      ];
+    };
+
+    services.prometheus.alertmanager = {
+      enable = true;
+      listenAddress = "127.0.0.1";
+      port = alertmanagerPort;
+
+      # One instance, so there is nothing to gossip with. Without this, the
+      # module sets no --cluster.listen-address and Alertmanager binds its HA
+      # cluster port (9094) on 0.0.0.0 — a second, unauthenticated listener that
+      # the loopback-only convention would otherwise miss.
+      extraFlags = [ "--cluster.listen-address=" ];
+
+      environmentFile = config.sops.templates."alertmanager-env".path;
+
+      # The config contains `$DISCORD_WEBHOOK`, which is not a URL until
+      # envsubst runs at unit start, so amtool cannot validate it at build time.
+      checkConfig = false;
+
+      configuration = {
+        route = {
+          receiver = "discord";
+          group_by = [ "alertname" ];
+          group_wait = "30s";
+          group_interval = "5m";
+          repeat_interval = "4h";
+        };
+        receivers = [
+          {
+            name = "discord";
+            discord_configs = [
+              {
+                webhook_url = "$DISCORD_WEBHOOK";
+                send_resolved = true;
+              }
+            ];
+          }
+        ];
+      };
+    };
+
+    # Logs: Alloy ships the systemd journal into Loki. Both stay on loopback;
+    # Grafana proxies the read queries, so neither needs a Tailscale Service.
+    # Every app here logs to journald, so there is no per-app wiring.
+    #
+    # Retention is deliberately short: this disk has no backups (ADR-0004) and
+    # log volume is the fastest way to fill it. Loki's own module runs
+    # `loki -verify-config` at build time, so a bad pipeline fails the rebuild
+    # instead of quietly leaving the Logs panel empty.
+    services.loki = {
+      enable = true;
+      dataDir = "/var/lib/loki";
+      configuration = {
+        auth_enabled = false;
+        analytics.reporting_enabled = false;
+
+        server = {
+          http_listen_address = "127.0.0.1";
+          http_listen_port = lokiPort;
+          grpc_listen_address = "127.0.0.1";
+          grpc_listen_port = 9095;
+        };
+
+        common = {
+          instance_addr = "127.0.0.1";
+          path_prefix = "/var/lib/loki";
+          replication_factor = 1;
+          ring.kvstore.store = "inmemory";
+          storage.filesystem = {
+            chunks_directory = "/var/lib/loki/chunks";
+            rules_directory = "/var/lib/loki/rules";
+          };
+        };
+
+        schema_config.configs = [
+          {
+            from = "2026-01-01";
+            store = "tsdb";
+            object_store = "filesystem";
+            schema = "v13";
+            index = {
+              prefix = "index_";
+              period = "24h";
+            };
+          }
+        ];
+
+        limits_config = {
+          retention_period = "336h"; # 14 days
+          reject_old_samples = true;
+          reject_old_samples_max_age = "168h";
+        };
+
+        compactor = {
+          working_directory = "/var/lib/loki/compactor";
+          retention_enabled = true;
+          delete_request_store = "filesystem";
+        };
+
+        ruler.storage = {
+          type = "local";
+          local.directory = "/var/lib/loki/rules";
+        };
+      };
+    };
+
+    services.alloy = {
+      enable = true;
+      extraFlags = [
+        # The NixOS alloy module passes no listen flag of its own, so Alloy's
+        # UI/metrics port binds wherever upstream defaults it to. Pin it here
+        # like every other listener in this repo.
+        "--server.http.listen-addr=127.0.0.1:12345"
+        # Grafana and Loki have analytics pinned off; Alloy phones home by default.
+        "--disable-reporting"
+      ];
+    };
+
+    # The Alloy config is validated by `checks.alloy-config` (see flake.nix) in
+    # CI; by hand run `alloy validate <path>`.
+
+    # The NixOS module puts Alloy in `systemd-journal` only; upstream asks for
+    # `adm` as well on distros whose journal files are root:adm.
+    systemd.services.alloy.serviceConfig.SupplementaryGroups = lib.mkAfter [ "adm" ];
+
+    environment.etc."alloy/config.alloy".source = alloyConfig;
+
+    services.grafana = {
+      enable = true;
+      settings = {
+        server = {
+          http_addr = "127.0.0.1";
+          http_port = grafanaPort;
+          # TLS terminates at Tailscale Serve, so the default root_url
+          # (https://<domain>:<http_port>) would break redirects.
+          domain = "grafana.${config.homelab.tailnet.domain}";
+          root_url = "https://grafana.${config.homelab.tailnet.domain}/";
+        };
+        security = {
+          secret_key = "$__file{${config.sops.secrets."grafana-secret-key".path}}";
+          admin_password = "$__file{${config.sops.secrets."grafana-admin-password".path}}";
+        };
+        users.allow_sign_up = false;
+        analytics = {
+          reporting_enabled = false;
+          check_for_updates = false;
+        };
+      };
+
+      provision = {
+        datasources.settings.datasources = [
+          {
+            name = "Prometheus";
+            uid = "prometheus";
+            type = "prometheus";
+            access = "proxy";
+            url = "http://127.0.0.1:${toString prometheusPort}";
+            isDefault = true;
+            editable = false;
+          }
+          {
+            name = "Loki";
+            uid = "loki";
+            type = "loki";
+            access = "proxy";
+            url = "http://127.0.0.1:${toString lokiPort}";
+            editable = false;
+          }
+        ];
+        dashboards.settings.providers = [
+          {
+            name = "liberty-prime";
+            type = "file";
+            disableDeletion = true;
+            allowUiUpdates = false;
+            updateIntervalSeconds = 60;
+            options.path = ./dashboards;
+          }
+        ];
+      };
+    };
+
+    homelab.tailscaleServices.grafana.port = grafanaPort;
+  };
 }
