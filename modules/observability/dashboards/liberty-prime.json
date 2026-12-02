@@ -180,15 +180,24 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "min(smartctl_device_smart_status) — any failing device drops it to 0.",
       "fieldConfig": {
         "defaults": {
-          "unit": "celsius",
+          "unit": "short",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": { "text": "FAILED", "color": "red" },
+                "1": { "text": "passed", "color": "green" }
+              }
+            }
+          ],
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
-              { "color": "yellow", "value": 50 },
-              { "color": "red", "value": 70 }
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
             ]
           }
         },
@@ -208,13 +217,13 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "max(node_hwmon_sensor_temp_celsius)",
-          "legendFormat": "temp",
+          "expr": "min(smartctl_device_smart_status)",
+          "legendFormat": "smart",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Temperature",
+      "title": "SMART health",
       "type": "stat"
     },
     {
@@ -422,35 +431,10 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": {
-        "defaults": { "unit": "celsius" },
-        "overrides": []
-      },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
-      "id": 12,
-      "options": {
-        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "single", "sort": "none" }
-      },
-      "targets": [
-        {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "editorMode": "code",
-          "expr": "max by (name) (node_hwmon_sensor_temp_celsius)",
-          "legendFormat": "{{name}}",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Temperatures",
-      "type": "timeseries"
-    },
-    {
       "datasource": { "type": "loki", "uid": "loki" },
-      "description": "Needs the `unit` label that lands with the Alloy pipeline change in the same push; empty until then is expected.",
+      "description": "Journal entries shipped by Alloy; the `unit` variable filters by systemd unit.",
       "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 28 },
       "id": 13,
       "options": {
         "sortOrder": "Descending",
