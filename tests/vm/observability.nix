@@ -164,6 +164,10 @@ pkgs.testers.nixosTest {
     # -- Loki ruler --------------------------------------------------------
     # Rules are read from the store path at startup; a broken directory or an
     # unparseable expression leaves the ruler empty without failing the unit.
+    # The local store only scans <directory>/<tenant>/, and with auth
+    # disabled the tenant is `fake` — a YAML file at the top of the directory
+    # loads nothing and this endpoint answers 400, so this is the check that
+    # pins the layout.
     machine.succeed("curl -fsS http://127.0.0.1:3100/loki/api/v1/rules | grep -q KernelOOMKilled")
 
     # -- smartctl exporter -------------------------------------------------

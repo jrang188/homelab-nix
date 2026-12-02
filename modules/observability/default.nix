@@ -56,34 +56,46 @@ let
     }
   '';
 
-  lokiRules = pkgs.writeTextDir "liberty-prime.yaml" ''
-    groups:
-      - name: liberty-prime-logs
-        rules:
-          - alert: KernelOOMKilled
-            expr: sum(count_over_time({host="${config.networking.hostName}", identifier="kernel"} |= "Out of memory"[5m])) > 0
-            for: 2m
-            labels:
-              severity: warning
-            annotations:
-              summary: "Kernel OOM kill recorded in the journal"
-              description: >-
-                The kernel logged an out-of-memory kill. Memory-percentage
-                alerts do not catch the moment of a kill; `journalctl -k`
-                for the victim process.
+  # Loki's local rule store is not a flat directory: it scans
+  # <directory>/<tenant>/<namespace> (pkg/ruler/rulestore/local). With
+  # `auth_enabled = false` every request runs as the `fake` tenant
+  # (pkg/loki/modules.go), and Alloy pushes without an `X-Scope-OrgID`
+  # header, so the journal streams live under that tenant too. A file at the
+  # top of the directory is silently ignored: the store lists no users, the
+  # ruler evaluates nothing, and `GET /loki/api/v1/rules` answers 400.
+  lokiTenant = "fake";
+  lokiRules = pkgs.writeTextFile {
+    name = "loki-rules";
+    destination = "/${lokiTenant}/liberty-prime.yaml";
+    text = ''
+      groups:
+        - name: liberty-prime-logs
+          rules:
+            - alert: KernelOOMKilled
+              expr: sum(count_over_time({host="${config.networking.hostName}", identifier="kernel"} |= "Out of memory"[5m])) > 0
+              for: 2m
+              labels:
+                severity: warning
+              annotations:
+                summary: "Kernel OOM kill recorded in the journal"
+                description: >-
+                  The kernel logged an out-of-memory kill. Memory-percentage
+                  alerts do not catch the moment of a kill; `journalctl -k`
+                  for the victim process.
 
-          - alert: LogPipelineSilent
-            expr: absent_over_time({host="${config.networking.hostName}"}[10m]) == 1
-            for: 5m
-            labels:
-              severity: warning
-            annotations:
-              summary: "No journal entries have reached Loki for 15 minutes"
-              description: >-
-                Alloy can run while silently reading nothing (the adm-group
-                failure mode); this is the only alert that notices. Check
-                `systemctl status alloy` and the alloy job in Prometheus.
-  '';
+            - alert: LogPipelineSilent
+              expr: absent_over_time({host="${config.networking.hostName}"}[10m]) == 1
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: "No journal entries have reached Loki for 15 minutes"
+                description: >-
+                  Alloy can run while silently reading nothing (the adm-group
+                  failure mode); this is the only alert that notices. Check
+                  `systemctl status alloy` and the alloy job in Prometheus.
+    '';
+  };
 in
 {
   options.homelab.observability.alloyConfigFile = lib.mkOption {
@@ -324,6 +336,8 @@ in
         # rule_path is scratch space the ruler writes snapshots to, and
         # alertmanager_url makes the ruler deliver through the same
         # Alertmanager — and Discord receiver — as the metric alerts.
+        # `local.directory` must contain the per-tenant directory laid out by
+        # `lokiRules` above, not the YAML file directly.
         ruler = {
           rule_path = "/var/lib/loki/rules-temp";
           alertmanager_url = "http://127.0.0.1:${toString alertmanagerPort}";
