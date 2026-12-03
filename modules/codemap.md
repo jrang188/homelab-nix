@@ -23,7 +23,7 @@ importing the same modules.
 | `pocket-id.nix` | Passkey OIDC provider. SQLite in `/var/lib/pocket-id`, `HOST`/`ACTORS_HOST` pinned to loopback, `TRUST_PROXY` for Serve, encryption key as a systemd credential. | 1411 | `pocket-id-encryption-key` | `pocket-id` |
 | `observability/default.nix` | Prometheus + node_exporter + smartctl exporter + Alertmanager, Grafana with provisioned datasources/dashboards, Loki + Alloy for logs, the Loki ruler's log-based alerts delivered through Alertmanager, and the always-firing Watchdog heartbeat routed to an external deadman service. | see table below | `grafana-secret-key`, `grafana-admin-password`, `discord-webhook-url`, `healthchecks-ping-url` | `grafana` |
 | `observability/alerts.yml` | Prometheus alert rules. | — | — | — |
-| `observability/dashboards/liberty-prime.json` | Provisioned dashboard, mounted read-only by Grafana. | — | — | — |
+| `observability/dashboards/liberty-prime.json` | File-provisioned Grafana dashboard for local unit state, disk headroom and SMART, PSI, and journal warnings/errors. Loki marks NixOS upgrade attempts; load and network history are in the collapsed Host details row. | — | — | — |
 
 ## Live listener map
 

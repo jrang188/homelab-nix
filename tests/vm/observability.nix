@@ -61,21 +61,15 @@ pkgs.testers.nixosTest {
         "http://127.0.0.1:3000/api/dashboards/uid/liberty-prime "
         "| grep -q liberty-prime"
     )
-    dashboard = machine.succeed(
+    dashboard = json.loads(machine.succeed(
         "curl -fsS -u admin:test-grafana-admin-password "
         "http://127.0.0.1:3000/api/dashboards/uid/liberty-prime"
-    )
-    # Grafana re-serialises the provisioned model before serving it, so the
-    # JSON spacing here is not the file's. Assert on the parsed shape rather
-    # than grepping for an exact byte sequence.
-    assert '"uid":"liberty-prime"' in dashboard or '"uid": "liberty-prime"' in dashboard, (
-        f"dashboard uid/liberty-prime missing from response: {dashboard[:400]}"
-    )
-    # Two panel titles that only exist in the current dashboard revision, so a
-    # stale-but-parseable JSON in ./dashboards is not mistaken for a working
-    # provisioning path.
-    for panel in ("Pressure (PSI)", "Journal logs"):
-        assert panel in dashboard, f"dashboard is missing the {panel!r} panel: {dashboard[:400]}"
+    ))["dashboard"]
+    assert dashboard["uid"] == "liberty-prime", dashboard["uid"]
+    # Check what Grafana loaded so a stale but parseable dashboard doesn't pass.
+    panel_titles = {panel["title"] for panel in dashboard["panels"]}
+    for panel in ("Local service state", "Root free space trend", "Pressure (PSI)", "Journal logs"):
+        assert panel in panel_titles, f"dashboard is missing the {panel!r} panel: {panel_titles}"
 
     # -- Prometheus ---------------------------------------------------------
     # `up{job="node"}` is the one series that depends on the whole chain:

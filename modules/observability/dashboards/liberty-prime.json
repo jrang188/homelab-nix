@@ -9,6 +9,16 @@
         "iconColor": "rgba(0, 211, 255, 1)",
         "name": "Annotations & Alerts",
         "type": "dashboard"
+      },
+      {
+        "datasource": { "type": "loki", "uid": "loki" },
+        "enable": true,
+        "hide": false,
+        "iconColor": "#5794f2",
+        "name": "NixOS upgrade attempts",
+        "expr": "{host=\"liberty-prime\",unit=\"nixos-upgrade.service\"} |= \"Deploying deploy-liberty-prime at \"",
+        "queryType": "range",
+        "titleFormat": "NixOS upgrade attempt"
       }
     ]
   },
@@ -19,108 +29,92 @@
   "panels": [
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Running means systemd reports the local unit as active. Unknown means the unit has no state with a successful systemd scrape in the last 90 seconds. Other failed units are included when data is available. Click a unit to open its journal for the selected time range.",
       "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "green", "value": null },
-              { "color": "yellow", "value": 70 },
-              { "color": "red", "value": 90 }
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "Unit" },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Open unit journal",
+                    "url": "/d/liberty-prime/liberty-prime?from=${__from}&to=${__to}&var-unit=${__value.raw:percentencode}&var-log_level=.*&viewPanel=panel-13"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": { "id": "byName", "options": "State" },
+            "properties": [
+              { "id": "custom.cellOptions", "value": { "type": "color-text" } },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "active": { "text": "Running", "color": "green" },
+                      "failed": { "text": "Failed", "color": "red" },
+                      "inactive": { "text": "Stopped", "color": "orange" },
+                      "activating": { "text": "Starting", "color": "yellow" },
+                      "deactivating": { "text": "Stopping", "color": "yellow" },
+                      "unknown": { "text": "Unknown", "color": "gray" }
+                    }
+                  }
+                ]
+              }
             ]
           }
-        },
-        "overrides": []
+        ]
       },
-      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 0 },
-      "id": 1,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "textMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
-      },
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 0 },
+      "id": 4,
+      "options": { "showHeader": true, "cellHeight": "sm" },
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))",
-          "legendFormat": "busy",
-          "range": true,
+          "expr": "sort_desc(\n  (\n    2 * (node_systemd_unit_state{job=\"node\",state=\"failed\"} == 1)\n    or (node_systemd_unit_state{job=\"node\",name=~\"(grafana|miniflux|pocket-id|paperless-(web|consumer|scheduler|task-queue)|postgresql|tailscale-serve-services)\\\\.service\"} == 1)\n  ) and on (job, instance) (\n    (node_scrape_collector_success{job=\"node\",collector=\"systemd\"} == 1)\n    and (time() - timestamp(node_scrape_collector_success{job=\"node\",collector=\"systemd\"}) < 90)\n    and on (job, instance) (up{job=\"node\"} == 1)\n  )\n  or on (name) label_replace(\n    label_replace(vector(0), \"name\", \"grafana.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"miniflux.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"pocket-id.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"paperless-web.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"paperless-consumer.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"paperless-scheduler.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"paperless-task-queue.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"postgresql.service\", \"__name__\", \".*\")\n    or label_replace(vector(0), \"name\", \"tailscale-serve-services.service\", \"__name__\", \".*\"),\n    \"state\", \"unknown\", \"__name__\", \".*\"\n  )\n)",
+          "format": "table",
+          "instant": true,
+          "range": false,
           "refId": "A"
         }
       ],
-      "title": "CPU busy",
-      "type": "stat"
+      "transformations": [
+        {
+          "id": "filterFieldsByName",
+          "options": { "include": { "names": ["name", "state"] } }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "indexByName": { "name": 0, "state": 1 },
+            "renameByName": { "name": "Unit", "state": "State" }
+          }
+        }
+      ],
+      "title": "Local service state",
+      "type": "table"
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "green", "value": null },
-              { "color": "yellow", "value": 70 },
-              { "color": "red", "value": 90 }
-            ]
-          }
+          "unit": "bytes",
+          "decimals": 1,
+          "noValue": "Unknown"
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 0 },
-      "id": 2,
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "auto",
-        "textMode": "auto",
-        "orientation": "auto",
-        "reduceOptions": { "calcs": ["lastNotNull"], "fields": "", "values": false }
-      },
-      "targets": [
-        {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "editorMode": "code",
-          "expr": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
-          "legendFormat": "used",
-          "range": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Memory used",
-      "type": "stat"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "green", "value": null },
-              { "color": "yellow", "value": 80 },
-              { "color": "red", "value": 90 }
-            ]
-          }
-        },
-        "overrides": []
-      },
-      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 0 },
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 0 },
       "id": 3,
       "options": {
-        "colorMode": "value",
+        "colorMode": "none",
         "graphMode": "none",
         "justifyMode": "auto",
         "textMode": "auto",
@@ -131,32 +125,33 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "100 * (1 - node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"})",
-          "legendFormat": "used",
-          "range": true,
+          "expr": "node_filesystem_avail_bytes{job=\"node\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"}",
+          "instant": true,
+          "range": false,
           "refId": "A"
         }
       ],
-      "title": "Root filesystem used",
+      "title": "Root space available",
       "type": "stat"
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "percent",
+          "noValue": "Unknown",
           "thresholds": {
             "mode": "absolute",
             "steps": [
-              { "color": "green", "value": null },
-              { "color": "red", "value": 1 }
+              { "color": "orange", "value": null },
+              { "color": "green", "value": 15 }
             ]
           }
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 0 },
-      "id": 4,
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 5 },
+      "id": 14,
       "options": {
         "colorMode": "value",
         "graphMode": "none",
@@ -169,18 +164,18 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(node_systemd_unit_state{state=\"failed\"})",
-          "legendFormat": "failed",
-          "range": true,
+          "expr": "100 * node_filesystem_avail_bytes{job=\"node\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{job=\"node\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"}",
+          "instant": true,
+          "range": false,
           "refId": "A"
         }
       ],
-      "title": "Failed units",
+      "title": "Root space available (%)",
       "type": "stat"
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "min(smartctl_device_smart_status) — any failing device drops it to 0.",
+      "description": "Worst last-reported device status. A successful exporter scrape can contain cached SMART data. Unknown means the device status or a recent exporter scrape is missing.",
       "fieldConfig": {
         "defaults": {
           "unit": "short",
@@ -188,22 +183,16 @@
             {
               "type": "value",
               "options": {
-                "0": { "text": "FAILED", "color": "red" },
-                "1": { "text": "passed", "color": "green" }
+                "-1": { "text": "Unknown", "color": "gray" },
+                "0": { "text": "Failed", "color": "red" },
+                "1": { "text": "Passed", "color": "green" }
               }
             }
-          ],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              { "color": "red", "value": null },
-              { "color": "green", "value": 1 }
-            ]
-          }
+          ]
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 0 },
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 0 },
       "id": 5,
       "options": {
         "colorMode": "value",
@@ -217,30 +206,35 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "min(smartctl_device_smart_status)",
-          "legendFormat": "smart",
-          "range": true,
+          "expr": "min(smartctl_device_smart_status{job=\"smartctl\"}) and on () (up{job=\"smartctl\"} == 1 and (time() - timestamp(up{job=\"smartctl\"}) < 90)) or vector(-1)",
+          "instant": true,
+          "range": false,
           "refId": "A"
         }
       ],
-      "title": "SMART health",
+      "title": "SMART (last reported)",
       "type": "stat"
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Checks whether the node exporter is reachable and its systemd collector is reporting.",
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [{ "color": "green", "value": null }]
-          }
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "-1": { "text": "Unavailable", "color": "gray" },
+                "0": { "text": "Collector failed", "color": "red" },
+                "1": { "text": "Reporting", "color": "green" }
+              }
+            }
+          ]
         },
         "overrides": []
       },
-      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 0 },
-      "id": 6,
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 5 },
+      "id": 16,
       "options": {
         "colorMode": "value",
         "graphMode": "none",
@@ -253,14 +247,53 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "time() - node_boot_time_seconds",
-          "legendFormat": "uptime",
+          "expr": "max(node_scrape_collector_success{job=\"node\",collector=\"systemd\"} and (time() - timestamp(node_scrape_collector_success{job=\"node\",collector=\"systemd\"}) < 90) and on (job, instance) (up{job=\"node\"} == 1)) or vector(-1)",
+          "instant": true,
+          "range": false,
+          "refId": "A"
+        }
+      ],
+      "title": "Systemd telemetry",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Last seven days when the dashboard uses a relative time range. The warning line matches the 15% free-space alert.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "custom": { "thresholdsStyle": { "mode": "line" } },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "orange", "value": 15 }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
+      "id": 15,
+      "options": {
+        "legend": { "showLegend": false },
+        "tooltip": { "mode": "single", "sort": "none" }
+      },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "100 * node_filesystem_avail_bytes{job=\"node\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{job=\"node\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"}",
+          "legendFormat": "Available",
           "range": true,
           "refId": "A"
         }
       ],
-      "title": "Uptime",
-      "type": "stat"
+      "timeFrom": "now-7d",
+      "title": "Root free space trend",
+      "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
@@ -268,7 +301,7 @@
         "defaults": { "unit": "Bps" },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
       "id": 7,
       "options": {
         "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
@@ -297,12 +330,12 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "Utilization of the single SSD; sustained ~100 means the host is I/O-bound.",
+      "description": "Time the SSD spent doing I/O. Compare sustained busy time with I/O pressure to see whether tasks were waiting.",
       "fieldConfig": {
-        "defaults": { "unit": "percent", "min": 0, "max": 100 },
+        "defaults": { "unit": "percent", "min": 0, "decimals": 2 },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
       "id": 8,
       "options": {
         "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
@@ -323,134 +356,177 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "Seconds per second lost to memory/IO pressure — the honest 'is the host suffering' signal.",
+      "description": "Percent of wall time when at least one task was waiting for CPU, memory, or I/O (PSI 'some').",
       "fieldConfig": {
-        "defaults": { "unit": "short" },
+        "defaults": { "unit": "percentunit", "min": 0, "decimals": 3 },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
       "id": 9,
       "options": {
         "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "single", "sort": "none" }
+        "tooltip": { "mode": "multi", "sort": "none" }
       },
       "targets": [
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_pressure_memory_stalled_seconds_total[5m])",
-          "legendFormat": "memory stalled",
+          "expr": "rate(node_pressure_memory_waiting_seconds_total{job=\"node\"}[5m])",
+          "legendFormat": "Memory",
           "range": true,
           "refId": "A"
         },
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_pressure_io_waiting_seconds_total[5m])",
-          "legendFormat": "io waiting",
+          "expr": "rate(node_pressure_io_waiting_seconds_total{job=\"node\"}[5m])",
+          "legendFormat": "I/O",
           "range": true,
           "refId": "B"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "editorMode": "code",
+          "expr": "rate(node_pressure_cpu_waiting_seconds_total{job=\"node\"}[5m])",
+          "legendFormat": "CPU",
+          "range": true,
+          "refId": "C"
         }
       ],
       "title": "Pressure (PSI)",
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": {
-        "defaults": { "unit": "short" },
-        "overrides": []
-      },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
-      "id": 10,
-      "options": {
-        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "single", "sort": "none" }
-      },
-      "targets": [
-        {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "editorMode": "code",
-          "expr": "node_load1",
-          "legendFormat": "1m",
-          "range": true,
-          "refId": "A"
-        },
-        {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "editorMode": "code",
-          "expr": "node_load5",
-          "legendFormat": "5m",
-          "range": true,
-          "refId": "B"
-        },
-        {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "editorMode": "code",
-          "expr": "node_load15",
-          "legendFormat": "15m",
-          "range": true,
-          "refId": "C"
-        }
-      ],
-      "title": "Load average",
-      "type": "timeseries"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "description": "tailscale0 traffic is tailnet + Tailscale Service activity.",
-      "fieldConfig": {
-        "defaults": { "unit": "Bps" },
-        "overrides": []
-      },
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 20 },
-      "id": 11,
-      "options": {
-        "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "single", "sort": "none" }
-      },
-      "targets": [
-        {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "editorMode": "code",
-          "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
-          "legendFormat": "{{device}} rx",
-          "range": true,
-          "refId": "A"
-        },
-        {
-          "datasource": { "type": "prometheus", "uid": "prometheus" },
-          "editorMode": "code",
-          "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
-          "legendFormat": "{{device}} tx",
-          "range": true,
-          "refId": "B"
-        }
-      ],
-      "title": "Network",
-      "type": "timeseries"
-    },
-    {
       "datasource": { "type": "loki", "uid": "loki" },
-      "description": "Journal entries shipped by Alloy; the `unit` variable filters by systemd unit.",
+      "description": "Warnings and errors by default. A line marked [App ...] has a warning or error in its JSON payload, even though its journal priority is lower or missing. All units includes entries without a unit, such as kernel messages.",
       "fieldConfig": { "defaults": {}, "overrides": [] },
-      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 28 },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 18 },
       "id": 13,
       "options": {
         "sortOrder": "Descending",
         "showLabels": false,
         "showTime": true,
-        "wrapLogMessage": false
+        "wrapLogMessage": true
       },
       "targets": [
         {
           "datasource": { "type": "loki", "uid": "loki" },
-          "expr": "{host=\"liberty-prime\", unit=~\"$unit\"}",
+          "expr": "{host=\"liberty-prime\", unit=~\"$unit\", level=~\"${log_level:raw}\"}",
+          "queryType": "range",
           "refId": "A"
+        },
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "{host=\"liberty-prime\", unit=~\"$unit\", level!~\"${log_level:raw}\"} | json app_level=\"level\" | __error__=\"\" | app_level=~\"(?i)warn(ing)?|err(or)?|crit(ical)?|fatal|panic|alert|emerg(ency)?\" | label_format detected_level=`{{ lower .app_level }}` | line_format `[App {{.app_level}}] {{ __line__ }}`",
+          "queryType": "range",
+          "refId": "B"
         }
       ],
       "title": "Journal logs",
       "type": "logs"
+    },
+    {
+      "id": 17,
+      "title": "Host details",
+      "type": "row",
+      "collapsed": true,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 36 },
+      "panels": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
+          "gridPos": { "h": 4, "w": 8, "x": 0, "y": 37 },
+          "id": 1,
+          "options": { "colorMode": "none", "graphMode": "none" },
+          "targets": [
+            {
+              "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{job=\"node\",mode=\"idle\"}[5m])))",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "CPU busy",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "percent" }, "overrides": [] },
+          "gridPos": { "h": 4, "w": 8, "x": 8, "y": 37 },
+          "id": 2,
+          "options": { "colorMode": "none", "graphMode": "none" },
+          "targets": [
+            {
+              "expr": "100 * (1 - node_memory_MemAvailable_bytes{job=\"node\"} / node_memory_MemTotal_bytes{job=\"node\"})",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Memory used",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "s", "decimals": 0 }, "overrides": [] },
+          "gridPos": { "h": 4, "w": 8, "x": 16, "y": 37 },
+          "id": 6,
+          "options": { "colorMode": "none", "graphMode": "none" },
+          "targets": [
+            {
+              "expr": "time() - node_boot_time_seconds{job=\"node\"}",
+              "instant": true,
+              "range": false,
+              "refId": "A"
+            }
+          ],
+          "title": "Uptime",
+          "type": "stat"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 41 },
+          "id": 10,
+          "options": {
+            "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+            "tooltip": { "mode": "single", "sort": "none" }
+          },
+          "targets": [
+            { "expr": "node_load1", "legendFormat": "1m", "range": true, "refId": "A" },
+            { "expr": "node_load5", "legendFormat": "5m", "range": true, "refId": "B" },
+            { "expr": "node_load15", "legendFormat": "15m", "range": true, "refId": "C" }
+          ],
+          "title": "Load average",
+          "type": "timeseries"
+        },
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "fieldConfig": { "defaults": { "unit": "Bps" }, "overrides": [] },
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 41 },
+          "id": 11,
+          "options": {
+            "legend": { "displayMode": "list", "placement": "bottom", "showLegend": true },
+            "tooltip": { "mode": "single", "sort": "none" }
+          },
+          "targets": [
+            {
+              "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
+              "legendFormat": "{{device}} rx",
+              "range": true,
+              "refId": "A"
+            },
+            {
+              "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
+              "legendFormat": "{{device}} tx",
+              "range": true,
+              "refId": "B"
+            }
+          ],
+          "title": "Network",
+          "type": "timeseries"
+        }
+      ]
     }
   ],
   "refresh": "1m",
@@ -469,9 +545,20 @@
         "refresh": 2,
         "includeAll": true,
         "multi": true,
-        "allValue": ".+",
+        "allValue": ".*",
         "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
         "label": "Unit"
+      },
+      {
+        "name": "log_level",
+        "type": "custom",
+        "label": "Journal",
+        "query": "Warnings and errors : emerg|alert|crit|error|warning, All lines : .*",
+        "options": [
+          { "selected": true, "text": "Warnings and errors", "value": "emerg|alert|crit|error|warning" },
+          { "selected": false, "text": "All lines", "value": ".*" }
+        ],
+        "current": { "selected": true, "text": "Warnings and errors", "value": "emerg|alert|crit|error|warning" }
       }
     ]
   },
