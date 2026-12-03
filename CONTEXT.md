@@ -68,6 +68,19 @@ Automatic reboots are limited to 03:00–05:00 local time. GitHub Actions
 advances the branch only after a `main` commit passes the flake checks and
 system build.
 
+That timer is the fallback. After publishing, CI also asks the host to start
+the same unit (`trigger-liberty-prime`, over Tailscale SSH as `ci-deploy` —
+`modules/ci-deploy.nix`), so a green `main` run usually lands in seconds
+instead of within a quarter hour. The trigger names no revision; the unit
+resolves the branch itself.
+
+## CI deploy identity
+
+`tag:ci-deploy` is a tailnet tag for GitHub Actions' ephemeral node. It may log
+in to `tag:homelab` as `ci-deploy`, whose only privilege is one exact
+`systemctl start` command. It is not a user, holds no SSH key, and exists so no
+long-lived credential has to sit in GitHub secrets.
+
 ## Retired: k3s agent
 
 Until 2026-11, `liberty-prime` (then named `k3s-agent-hml`) joined a

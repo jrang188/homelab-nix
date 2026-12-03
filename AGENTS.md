@@ -120,6 +120,16 @@ has been removed.)
 `nixos-upgrade.service`/`nixos-upgrade.timer`. Only CI advances the deployment
 branch; it must match `deploy-${networking.hostName}`.
 
+That timer is the fallback, not the normal path: after `publish-liberty-prime`
+succeeds, the `trigger-liberty-prime` job joins the tailnet as `tag:ci-deploy`
+and starts the same unit over Tailscale SSH (`modules/ci-deploy.nix`). The
+trigger names no revision — the unit still resolves the branch — and the timer
+covers a host that is offline when CI fires. The tailnet rule and federated
+identity live in `../opentofu-infra/terraform/tailnet/`; the runbook for
+applying them and setting `TS_OAUTH_CLIENT_ID`/`TS_AUDIENCE` is
+`docs/runbooks/ci-deploy-trigger.md`. Without those secrets the job skips with
+a warning.
+
 ### Accepted risk: no encryption, no backups
 
 The disk is a single unencrypted ext4 SSD and there is no backup

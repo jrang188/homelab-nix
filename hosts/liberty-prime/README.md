@@ -73,9 +73,18 @@ sops updatekeys hosts/liberty-prime/secrets.yaml
 ## Upgrades
 
 Each successful `main` run in GitHub Actions publishes the checked commit to
-`deploy-liberty-prime`. The host checks that branch every 15 minutes and applies
-changes itself. Changes that require a reboot are staged for boot; automatic
+`deploy-liberty-prime` and then asks the host to apply it immediately over
+Tailscale SSH (the `trigger-liberty-prime` job, as `ci-deploy`). The host still
+checks that branch every 15 minutes, which is the fallback if the trigger could
+not reach it. Changes that require a reboot are staged for boot; automatic
 reboots wait for the 03:00–05:00 window in the host's local time.
+
+The trigger's tailnet half — the `tag:ci-deploy` rule and its federated
+identity, both in `../opentofu-infra/terraform/tailnet/` — and the two
+repository secrets are in
+[`docs/runbooks/ci-deploy-trigger.md`](../../docs/runbooks/ci-deploy-trigger.md).
+Until they exist, the job skips with a warning and everything behaves as
+before.
 
 To bootstrap on a host still running the old weekly timer, wait for the first
 successful `publish-liberty-prime` job on `main`, then run this once as root

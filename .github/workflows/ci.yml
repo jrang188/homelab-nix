@@ -207,3 +207,53 @@ jobs:
           else
             git push origin "$GITHUB_SHA:$deploy_ref"
           fi
+
+  trigger-liberty-prime:
+    # The commit is published; ask the host to apply it now instead of waiting
+    # up to 15 minutes for nixos-upgrade.timer. The trigger carries no branch or
+    # revision: the unit resolves deploy-liberty-prime itself, so this job can
+    # only start what CI just approved.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [publish-liberty-prime]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write # the Tailscale action federates from this job's OIDC token
+      contents: read
+    steps:
+      # Unconfigured credentials must not turn every main push red; the timer
+      # still deploys the commit, just later.
+      - name: Check for Tailscale credentials
+        id: creds
+        env:
+          TS_OAUTH_CLIENT_ID: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          TS_AUDIENCE: ${{ secrets.TS_AUDIENCE }}
+        run: |
+          if [[ -n "$TS_OAUTH_CLIENT_ID" && -n "$TS_AUDIENCE" ]]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::TS_OAUTH_CLIENT_ID/TS_AUDIENCE are unset, so the immediate trigger is skipped; the host's 15-minute timer will deploy this commit."
+          fi
+
+      - uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4
+        if: steps.creds.outputs.configured == 'true'
+        with:
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci-deploy
+
+      - name: Start the upgrade now
+        if: steps.creds.outputs.configured == 'true'
+        run: |
+          # Tailscale SSH is the auth: the runner is a tagged node and the
+          # tailnet policy (../opentofu-infra) allows it to log in as ci-deploy.
+          # No key material is involved. `tailscale ssh` takes the host first
+          # and treats everything after it as the remote command, so it cannot
+          # carry ssh -o flags; bound the call instead of risking a hang.
+          timeout 60 tailscale ssh ci-deploy@liberty-prime \
+            'sudo -n /run/current-system/sw/bin/systemctl start --no-block nixos-upgrade.service'
+
+          # --no-block: the build can take minutes and the runner has no reason
+          # to hold the session. The host's journal has the outcome.
+          echo "Started nixos-upgrade.service for ${GITHUB_SHA}; check the host's journal for the result."

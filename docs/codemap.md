@@ -13,9 +13,11 @@ here.
 |---|---|
 | `adr/0003-pure-nixos-over-k3s-on-the-home-host.md` | **Current.** Why this host runs plain NixOS with native services instead of joining a k3s cluster. |
 | `adr/0004-unencrypted-single-disk-accepted.md` | **Current.** The accepted risk: one unencrypted SSD, no backups, total app-data loss on failure. Do not add a backup stack or LUKS as a drive-by change. |
+| `adr/0005-ci-push-trigger-for-upgrades.md` | **Current.** Why CI pushes a deploy trigger over Tailscale SSH instead of the host polling more often, and what bounds that identity. |
 | `adr/0001-tailscale-subnet-routes-for-home-agent-pod-network.md` | Superseded. Tailnet subnet routes for the k3s pod network. |
 | `adr/0002-autoupgrade-plus-drain-hook-replaces-kured.md` | Superseded. The k3s-era upgrade path. |
 | `runbooks/tailscale-services.md` | Creating a `svc:` object, tagging it `tag:homelab-svc`, approving the host, re-advertising after a tag change, and verifying — by console or API. Also the two silent failure modes that make a correct-looking setup unreachable. |
+| `runbooks/ci-deploy-trigger.md` | The tailnet side of the CI deploy trigger — applying `tag:ci-deploy` and its federated identity — plus the two repository secrets, how to verify a triggered run, and the failure modes (missing ACL rule, exact-argv sudo, host offline). |
 | `agents/domain.md` | How agent sessions consume `CONTEXT.md` and `docs/adr/`. |
 | `agents/issue-tracker.md` | Issues live in this repo's GitHub Issues. |
 | `agents/triage-labels.md` | The five canonical triage labels. |

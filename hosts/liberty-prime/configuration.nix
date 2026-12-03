@@ -12,6 +12,7 @@
     ../../modules/paperless.nix
     ../../modules/pocket-id.nix
     ../../modules/auto-upgrade.nix
+    ../../modules/ci-deploy.nix
   ];
 
   homelab.tailnet.domain = "tail8255cc.ts.net";
