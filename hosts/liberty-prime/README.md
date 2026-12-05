@@ -83,6 +83,10 @@ Each successful `main` run in GitHub Actions publishes the checked commit to
 changes itself. Changes that require a reboot are staged for boot; automatic
 reboots wait for the 03:00–05:00 window in the host's local time.
 
+Weekly Renovate PRs are the normal source of deploy commits: routine action
+updates merge themselves, while the `flake.lock` bump waits for a human
+review. See [ADR 0005](../../docs/adr/0005-renovate-for-dependency-updates.md).
+
 To bootstrap on a host still running the old weekly timer, wait for the first
 successful `publish-liberty-prime` job on `main`, then run this once as root
 on the host:

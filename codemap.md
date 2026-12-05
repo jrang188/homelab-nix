@@ -41,6 +41,8 @@ Deliberately **not** owned here:
   Publishes successful `main` commits to `deploy-liberty-prime` and uses
   build snapshots to show a system diff for PRs, including a bot comment on
   same-repository PRs.
+- `.github/renovate.json` — dependency-update policy: weekly `flake.lock`
+  maintenance (manual merge) and grouped, auto-merged routine action pins.
 
 ## Directory Map
 
@@ -78,3 +80,7 @@ clear, decrypts only the fixture file).
   or on the host.
 - **Deploys are pull-based.** `system.autoUpgrade` checks the CI-published
   `deploy-liberty-prime` branch every 15 minutes and builds on the host.
+- **Dependency updates are Renovate PRs.** Routine GitHub Actions updates are
+  CI-only and auto-merge; the weekly `flake.lock` bump is a production deploy
+  and stays manual. See
+  [ADR 0005](docs/adr/0005-renovate-for-dependency-updates.md).
