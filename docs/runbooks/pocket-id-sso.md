@@ -53,6 +53,13 @@ files as root; no client secret or API key enters the Nix store. The static
 API key is an admin credential, exposed only to `pocket-id.service` (as
 `STATIC_API_KEY`) and `pocket-id-clients.service`.
 
+The unit runs as root with an empty capability bounding set, so it cannot read
+a file owned by another user. A confidential client's secret must therefore be
+root-owned. When the app also reads the file directly (Grafana does), use
+`owner = "root"`, `group = "<app>"`, `mode = "0440"` so both can read it. The
+module asserts this at evaluation, and the script names an unreadable file
+instead of failing with a bare `Permission denied`.
+
 The reconciler only manages the IDs that are present in the registry. Removing
 an app from `homelab.oidc.clients` stops managing its client but does not
 delete it from Pocket ID or remove `/var/lib/pocket-id-clients/<id>.sha256`;
@@ -243,6 +250,7 @@ it is out of scope here.
 | Symptom | Cause |
 |---|---|
 | Activation fails with `/run/secrets/...` missing | A declared secret is not in `hosts/liberty-prime/secrets.yaml`. Add the key, then deploy; eval checks do not catch this. |
+| `pocket-id-clients` exits with `Permission denied` on a secret | The secret is owned by the app user, and the unit has no `CAP_DAC_OVERRIDE`. Make it root-owned (`group = "<app>"`, `mode = "0440"` if the app reads it directly), then redeploy. |
 | `pocket-id-clients` exits "API did not become ready" | `pocket-id.service` is not up. Check `journalctl -u pocket-id` first; the unit retries readiness for 30 s. |
 | Provisioning calls return 401/403 | The static API key is empty or stale. Check `/run/secrets/pocket-id-static-api-key`, then restart `pocket-id` and `pocket-id-clients`. |
 | Pocket ID rejects login with `invalid redirect_uri` | Callback URL drift between the app and the client registry. Check it with the API command above, fix `homelab.oidc.clients`, redeploy (the client file change restarts the unit). |
