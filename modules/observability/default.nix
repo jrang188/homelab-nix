@@ -98,6 +98,8 @@ let
   };
 in
 {
+  imports = [ ../oidc.nix ];
+
   options.homelab.observability.alloyConfigFile = lib.mkOption {
     type = lib.types.path;
     readOnly = true;
@@ -117,6 +119,14 @@ in
       owner = "grafana";
       mode = "0400";
       restartUnits = [ "grafana.service" ];
+    };
+    # Pocket ID client secret. Grafana reads it through $__file{} below, as the
+    # grafana user; a rotated value re-runs the Pocket ID provisioning unit so
+    # the two sides agree.
+    sops.secrets."grafana-oidc-client-secret" = lib.mkIf config.homelab.oidc.enable {
+      owner = "grafana";
+      mode = "0400";
+      restartUnits = [ "grafana.service" "pocket-id-clients.service" ];
     };
 
     # Alertmanager is a DynamicUser unit, so it cannot reliably read a file
@@ -386,6 +396,27 @@ in
           admin_password = "$__file{${config.sops.secrets."grafana-admin-password".path}}";
         };
         users.allow_sign_up = false;
+        # Generic OAuth is separate from users.allow_sign_up: local signup
+        # stays closed, while Pocket ID logins are allowed to create the
+        # Grafana user on first use. auth_url is the public issuer; token and
+        # userinfo go to loopback so the exchange does not hairpin through
+        # Tailscale Serve.
+        "auth.generic_oauth" = lib.mkIf config.homelab.oidc.enable {
+          enabled = true;
+          name = "Pocket ID";
+          allow_sign_up = true;
+          client_id = "grafana";
+          client_secret = "$__file{${config.sops.secrets."grafana-oidc-client-secret".path}}";
+          scopes = "openid email profile";
+          auth_url = "${config.homelab.oidc.issuer}/authorize";
+          token_url = "${config.homelab.oidc.internalUrl}/api/oidc/token";
+          api_url = "${config.homelab.oidc.internalUrl}/api/oidc/userinfo";
+          login_attribute_path = "preferred_username";
+          email_attribute_path = "email";
+          name_attribute_path = "name";
+          use_pkce = true;
+          role_attribute_path = "'Admin'";
+        };
         analytics = {
           reporting_enabled = false;
           check_for_updates = false;
@@ -426,5 +457,15 @@ in
     };
 
     homelab.tailscaleServices.grafana.port = grafanaPort;
+
+    # Provisioned by modules/pocket-id.nix; the admin password stays enabled
+    # as break-glass. The first SSO login creates a matching Grafana user
+    # (allow_sign_up above), which the role_attribute_path makes an Admin.
+    homelab.oidc.clients.grafana = lib.mkIf config.homelab.oidc.enable {
+      name = "Grafana";
+      callbackUrls = [ "https://grafana.${config.homelab.tailnet.domain}/login/generic_oauth" ];
+      launchUrl = "https://grafana.${config.homelab.tailnet.domain}";
+      secretFile = config.sops.secrets."grafana-oidc-client-secret".path;
+    };
   };
 }

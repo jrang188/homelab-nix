@@ -87,6 +87,18 @@ pulls in Tika (9998) and Gotenberg (3001) for office/e-mail imports, and
 Karakeep pulls in Meilisearch (7700) and a headless Chromium (9222) for search
 and screenshots.
 
+### Single sign-on
+
+Pocket ID is the OIDC provider for Grafana, Miniflux, Paperless-ngx and
+Karakeep. `modules/oidc.nix` is the shared contract; each app module adds its
+client when `homelab.oidc.enable` is true (the default when Pocket ID is on),
+and `modules/pocket-id.nix` reconciles those clients through the Pocket ID
+admin API using `STATIC_API_KEY` from sops. Client secrets live in sops;
+`modules/pocket-id-clients.sh` supplies them and rotates them when the sops
+value changes. Local passwords stay enabled as break-glass. Glance has no
+OIDC support and stays on its own auth. The by-hand linking steps are in
+`docs/runbooks/pocket-id-sso.md`.
+
 When adding an app, sweep for stray listeners before calling it done:
 `ss -ltnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\])'` — the only
 acceptable answers are `:22` and tailscaled's peerapi. That sweep is how
