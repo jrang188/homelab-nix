@@ -11,6 +11,8 @@
     ../../modules/miniflux.nix
     ../../modules/paperless.nix
     ../../modules/pocket-id.nix
+    ../../modules/glance.nix
+    ../../modules/karakeep.nix
     ../../modules/auto-upgrade.nix
   ];
 
@@ -23,6 +25,8 @@
 
   homelab.paperless.enable = true;
   homelab.pocketId.enable = true;
+  homelab.glance.enable = true;
+  homelab.karakeep.enable = true;
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;

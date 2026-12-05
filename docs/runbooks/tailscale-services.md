@@ -184,7 +184,7 @@ control plane has accepted this node as a host for them.
 
 ```bash
 dig +short miniflux.$TS_DOMAIN
-for u in miniflux grafana paperless pocket-id; do
+for u in miniflux grafana paperless pocket-id glance karakeep; do
   printf '%-10s ' "$u"
   curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "https://$u.$TS_DOMAIN/"
 done

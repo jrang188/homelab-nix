@@ -29,7 +29,9 @@ Deliberately **not** owned here:
   `tailscale serve --service=svc:<name> --https=443` for every
   `homelab.tailscaleServices.<name>.port`. This is the only place an app
   becomes reachable.
-- `modules/postgres.nix` — the single shared PostgreSQL every app uses.
+- `modules/postgres.nix` — the single shared PostgreSQL for apps that need
+  one (Miniflux, Paperless, Grafana); apps that are SQLite-only (Pocket ID,
+  Karakeep) keep their own database under `/var/lib`.
 - `modules/observability/default.nix` — Prometheus, node_exporter, Alertmanager,
   Grafana, Loki, Alloy.
 - `hosts/liberty-prime/secrets.yaml` + `.sops.yaml` — every secret, per host.

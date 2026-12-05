@@ -55,6 +55,12 @@ Current keys:
   use `paperless-manage changepassword admin`.
 - `pocket-id-encryption-key` — 32 bytes of base64 that encrypt Pocket ID's
   signing material. Losing it means re-registering every OIDC client.
+- `glance-auth-secret`, `glance-admin-password` — Glance's cookie signing key
+  and the `admin` login, rendered into `/run/glance/glance.yaml` at start.
+- `karakeep-openrouter-api-key` — OpenRouter key for Karakeep's AI tagging.
+  Ships as a placeholder; replace it before deploying or tagging returns 401.
+- `karakeep-opencode-api-key` — OpenCode Go key for Karakeep's Qwen
+  embeddings. Same placeholder caveat as above.
 - `discord-webhook-url` — Alertmanager's Discord receiver; still the
   `REPLACE_ME` placeholder until a real webhook is pasted in.
 

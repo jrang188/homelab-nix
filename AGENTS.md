@@ -74,11 +74,15 @@ Apps are native NixOS services, not containers. Each one does three things:
 | Grafana | 3000 | `modules/observability` |
 | Paperless-ngx | 28981 | `modules/paperless.nix` |
 | Pocket ID | 1411 | `modules/pocket-id.nix` |
+| Glance | 8090 | `modules/glance.nix` |
+| Karakeep | 3020 | `modules/karakeep.nix` |
 
 Prometheus (9090), Alertmanager (9093), node_exporter (9100), Loki (3100) and
 Alloy are loopback-only and reached through Grafana, which is the only one of
 them published. The smartctl exporter (9633) is loopback-only too. Paperless
-pulls in Tika (9998) and Gotenberg (3001) for office/e-mail imports.
+pulls in Tika (9998) and Gotenberg (3001) for office/e-mail imports, and
+Karakeep pulls in Meilisearch (7700) and a headless Chromium (9222) for search
+and screenshots.
 
 When adding an app, sweep for stray listeners before calling it done:
 `ss -ltnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\])'` — the only

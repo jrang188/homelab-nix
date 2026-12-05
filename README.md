@@ -26,18 +26,21 @@ public port.
 | Grafana | `https://grafana.tail8255cc.ts.net` | 3000 |
 | Paperless-ngx (documents) | `https://paperless.tail8255cc.ts.net` | 28981 |
 | Pocket ID (passkey SSO) | `https://pocket-id.tail8255cc.ts.net` | 1411 |
+| Glance (dashboard) | `https://glance.tail8255cc.ts.net` | 8090 |
+| Karakeep (bookmarks) | `https://karakeep.tail8255cc.ts.net` | 3020 |
 
 Supporting services are also loopback-only, but reached by another service
 rather than published: Prometheus (9090), Alertmanager (9093), node_exporter
 (9100, scraped by Prometheus), Loki (3100) with Alloy shipping the systemd
-journal into it, and Paperless's Tika (9998) and Gotenberg (3001). Grafana is
-the only one of these with a Tailscale Service.
+journal into it, Paperless's Tika (9998) and Gotenberg (3001), and Karakeep's
+Meilisearch (7700) and headless Chromium (9222). Grafana is the only one of
+these with a Tailscale Service.
 
 Verify the app layer from any tailnet machine — use GET, not `curl -I`, since
 Granian and Pocket ID do not answer HEAD promptly:
 
 ```
-for u in miniflux grafana paperless pocket-id; do
+for u in glance miniflux karakeep grafana paperless pocket-id; do
   printf '%-10s ' "$u"
   curl -sS -m 20 -o /dev/null -w '%{http_code}\n' "https://$u.tail8255cc.ts.net/"
 done
