@@ -9,8 +9,14 @@ let
   port = 3020;
   browserPort = 9222;
   meiliPort = 7700;
+
+  sso = config.homelab.oidc.enable;
+  publicUrl = "https://karakeep.${config.homelab.tailnet.domain}";
+  callbackUrl = "${publicUrl}/api/auth/callback/custom";
 in
 {
+  imports = [ ./oidc.nix ];
+
   options.homelab.karakeep = {
     enable = lib.mkEnableOption "Karakeep, the bookmark-everything app";
 
@@ -44,6 +50,25 @@ in
         "karakeep-web.service"
         "karakeep-workers.service"
       ];
+    };
+
+    # OIDC settings live in their own file (the app merges every
+    # EnvironmentFile) so the Pocket ID client secret never enters the Nix
+    # store. Rotation restarts the Pocket ID provisioning unit through the
+    # secret's restartUnits.
+    sops.secrets."karakeep-oidc-client-secret" = lib.mkIf sso {
+      restartUnits = [ "pocket-id-clients.service" ];
+    };
+    sops.templates."karakeep-oidc-env" = lib.mkIf sso {
+      content = ''
+        OAUTH_CLIENT_ID=karakeep
+        OAUTH_CLIENT_SECRET=${config.sops.placeholder."karakeep-oidc-client-secret"}
+        OAUTH_WELLKNOWN_URL=${config.homelab.oidc.issuer}/.well-known/openid-configuration
+        OAUTH_PROVIDER_NAME="Pocket ID"
+        OAUTH_SCOPE="openid email profile"
+        OAUTH_ALLOW_DANGEROUS_EMAIL_ACCOUNT_LINKING=true
+      '';
+      restartUnits = [ "karakeep-web.service" ];
     };
 
     services.karakeep = {
@@ -95,6 +120,12 @@ in
       };
     };
 
+    # The API-key file and the OIDC file are separate; serviceConfig merges
+    # every EnvironmentFile definition into the unit.
+    systemd.services.karakeep-web.serviceConfig.EnvironmentFile = lib.mkIf sso [
+      config.sops.templates."karakeep-oidc-env".path
+    ];
+
     # Enabled by the Karakeep module. Loopback is its default, but pin both
     # the address and the port so it is explicit in the listener map. It runs
     # without a master key, so it trusts any caller on loopback: Karakeep is
@@ -106,5 +137,16 @@ in
     };
 
     homelab.tailscaleServices.karakeep.port = port;
+
+    # Provisioned by modules/pocket-id.nix. The existing local account is
+    # linked by email, which is why OAUTH_ALLOW_DANGEROUS_EMAIL_ACCOUNT_LINKING
+    # is required while DISABLE_SIGNUPS is on: without it the first SSO login
+    # would be refused instead of attached to the existing user.
+    homelab.oidc.clients.karakeep = lib.mkIf sso {
+      name = "Karakeep";
+      callbackUrls = [ callbackUrl ];
+      launchUrl = publicUrl;
+      secretFile = config.sops.secrets."karakeep-oidc-client-secret".path;
+    };
   };
 }

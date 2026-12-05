@@ -45,6 +45,17 @@ and approves the pairing through `autoApprovers.services`. `tailscale status
 --json`'s `Self.CapMap` shows `service-host` and `services/<name>` once the node
 has been accepted.
 
+## Single sign-on (SSO)
+
+Logging in to an app through Pocket ID as the OIDC provider. The registry is
+`homelab.oidc` (`modules/oidc.nix`): a public `issuer`
+(`https://pocket-id.<tailnet>`), a loopback `internalUrl` for server-side token,
+userinfo and JWKS calls, and one `clients.<id>` entry per app. Clients are
+reconciled into Pocket ID's API by `pocket-id-clients.service`, and each client
+secret lives in sops and is read as root at runtime. SSO is additive: local
+passwords stay enabled as break-glass, and apps without OIDC support (Glance)
+keep their own login. See `docs/runbooks/pocket-id-sso.md`.
+
 ## sops secret
 
 A key in `hosts/<host>/secrets.yaml`, encrypted to that host's

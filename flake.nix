@@ -39,6 +39,8 @@
 
         observability = import ./tests/vm/observability.nix { inherit pkgs sops-nix disko; };
 
+        pocket-id-sso = import ./tests/vm/pocket-id-sso.nix { inherit pkgs sops-nix disko; };
+
         # `alloy validate` on the store-path config exposed by the module.
         # The NixOS alloy module has no checkConfig of its own (see the
         # comment in modules/observability/default.nix).
