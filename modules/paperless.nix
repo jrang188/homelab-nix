@@ -87,12 +87,13 @@ in
       # PostgreSQL, not the SQLite it would pick by default.
       database.createLocally = true;
 
-      settings = {
-        # tesseract gets this language compiled in by the module's package
-        # override; `eng` is already there, listing it here documents intent.
-        PAPERLESS_OCR_LANGUAGE = "eng";
-      }
-      // lib.optionalAttrs sso {
+      # PAPERLESS_OCR_LANGUAGE is deliberately unset. Any value makes the NixOS
+      # module pass a restricted tesseract `enableLanguages`, which is a
+      # different derivation from the one Hydra builds, so tesseract, ocrmypdf
+      # and paperless-ngx would all be built locally on every version bump.
+      # Paperless already defaults to `eng`, and keeping the full tessdata set
+      # also means another OCR language needs no rebuild.
+      settings = lib.optionalAttrs sso {
         # allauth is already installed; enabling the provider app is what
         # puts the "Pocket ID" button on the login page. Signups and
         # automatic account creation stay off: link the existing superuser
