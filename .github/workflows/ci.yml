@@ -2,9 +2,18 @@ name: ci
 
 on:
   push:
-    branches-ignore:
-      - deploy-liberty-prime
+    # main is the only branch that needs a push run: it publishes the deploy
+    # branch. Other branches are covered by pull_request, so this avoids the
+    # duplicate push+PR run for every branch.
+    branches:
+      - main
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Superseded PR commits do not need to finish; main runs must not be
+  # cancelled because the publish job follows the build.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -36,6 +45,18 @@ jobs:
           persist-credentials: false
 
       - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
+
+      # paperless-ngx is not in cache.nixos.org for the pinned nixpkgs, and its
+      # install check runs ~4k tests (~3m20s). Cache the built store so PR runs
+      # restore it instead of rebuilding it. Only main saves, so PRs cannot
+      # fill the repository's 10 GB Actions cache.
+      - name: Restore the Nix store cache
+        uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+        with:
+          primary-key: build-nix-${{ runner.os }}-${{ hashFiles('flake.lock') }}
+          restore-prefixes-first-match: build-nix-${{ runner.os }}-
+          gc-max-store-size-linux: 4G
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
       - name: Build liberty-prime
         run: nix build ".#$LIBERTY_PRIME_SYSTEM" --out-link "$RUNNER_TEMP/liberty-prime" --no-update-lock-file --print-build-logs
