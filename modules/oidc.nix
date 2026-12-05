@@ -75,7 +75,7 @@ in
             pkceEnabled = lib.mkOption {
               type = lib.types.bool;
               default = true;
-              description = "Whether Pocket ID advertises PKCE for this client.";
+              description = "Whether Pocket ID requires PKCE for this client.";
             };
 
             skipConsent = lib.mkOption {

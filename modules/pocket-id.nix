@@ -33,7 +33,7 @@ in
 
   config = lib.mkIf cfg.enable {
     homelab.oidc.enable = lib.mkDefault true;
-    homelab.oidc.internalUrl = "http://127.0.0.1:${toString port}";
+    homelab.oidc.internalUrl = lib.mkDefault "http://127.0.0.1:${toString port}";
 
     # Base64 key that encrypts the stored signing material. Losing it means
     # every OIDC client has to be re-registered, and there are no backups
@@ -94,6 +94,9 @@ in
 
       serviceConfig = {
         Type = "oneshot";
+        # Stay active so sops-nix's systemd activation path can try-restart
+        # the unit on a secret change; an inactive oneshot is a no-op there.
+        RemainAfterExit = true;
         ExecStart = lib.getExe provisioningScript;
         StateDirectory = "pocket-id-clients";
         StateDirectoryMode = "0700";

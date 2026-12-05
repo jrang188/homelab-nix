@@ -33,7 +33,11 @@ without a manual UI step.
 - **Keep local credentials as break-glass.** OIDC is added alongside the
   existing admin passwords; no app has local login disabled.
 - **Grafana's OIDC user is a separate org Admin.** The local `admin` account
-  remains for server administration and recovery.
+  remains for server administration and recovery. `role_attribute_path` is a
+  constant, so every Pocket ID user becomes Grafana org Admin; that is accepted
+  only for the current single-user instance. Adding another Pocket ID user
+  requires restricting the client with allowed user groups or mapping the role
+  from a claim.
 - **Glance stays on its built-in auth.** No forward-auth proxy is added.
   A future Glance fork with OIDC can plug into the same client registry.
 

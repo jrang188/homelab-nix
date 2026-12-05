@@ -53,6 +53,11 @@ files as root; no client secret or API key enters the Nix store. The static
 API key is an admin credential, exposed only to `pocket-id.service` (as
 `STATIC_API_KEY`) and `pocket-id-clients.service`.
 
+The reconciler only manages the IDs that are present in the registry. Removing
+an app from `homelab.oidc.clients` stops managing its client but does not
+delete it from Pocket ID or remove `/var/lib/pocket-id-clients/<id>.sha256`;
+delete both by hand if you want it gone.
+
 | App | Redirect URL | Login |
 |---|---|---|
 | Grafana | `https://grafana.<tailnet>.ts.net/login/generic_oauth` | generic OAuth |
@@ -132,12 +137,12 @@ curl -sS -H "X-API-KEY: $(cat /run/secrets/pocket-id-static-api-key)" \
 ```
 
 A clean run exits `0` and the API lists four clients: `grafana`, `karakeep`,
-`miniflux`, `paperless`. The unit is a oneshot, so it is inactive after a
-successful run; `systemctl show -p Result pocket-id-clients` should say
-`Result=success`. Re-running the unit is safe and converges:
+`miniflux`, `paperless`. The unit is a oneshot with `RemainAfterExit`, so it
+stays active after a successful run; `systemctl show -p Result pocket-id-clients`
+should say `Result=success`. Re-running the unit is safe and converges:
 
 ```bash
-systemctl start pocket-id-clients
+systemctl restart pocket-id-clients
 ```
 
 ## Linking accounts (one time per app)
@@ -176,6 +181,11 @@ The first OIDC login creates a **new** Grafana user, separate from the local
 `admin`; `role_attribute_path` maps it to Grafana's Admin org role. Log in
 once, then keep `admin` untouched as break-glass.
 
+`role_attribute_path` is a constant, so **every** Pocket ID user who logs in
+becomes a Grafana org Admin. That is acceptable while this is a one-user
+instance; before adding another Pocket ID user, restrict the Grafana client
+with allowed user groups or map the role from a claim.
+
 ## Rotating a client secret
 
 Only the sops value has to change:
@@ -194,23 +204,24 @@ between the app reading the new value and the reconciler registering it. The
 old Pocket ID secret stays valid until the reconciler deletes it, so the
 window is short and self-healing; it is not a failed rotation.
 
-If you edit the file in place without a deploy, the same restart happens on
-the secret change; the app still needs its own restart to read it, which is
-what the secret's `restartUnits` is for.
+Editing `hosts/<host>/secrets.yaml` alone does not re-render `/run`; deploy (or
+run the NixOS activation) to apply the change. The secret's `restartUnits` then
+restarts the app and the reconciler.
 
 ## Recovering from a Pocket ID data reset
 
-Losing `/var/lib/pocket-id` — or the `pocket-id-encryption-key` that decrypts
-its stored signing material — wipes the clients and users. App-side links
-store the Pocket ID `sub`, so every link is stale, even if the app still has
-the old client secret.
+Losing `/var/lib/pocket-id` wipes the clients and users. Changing or losing
+the `pocket-id-encryption-key` leaves the rows in place but makes the stored
+signing material undecryptable, so Pocket ID has to be reset or re-encrypted.
+Either way, app-side links store the Pocket ID `sub`, so every link is stale,
+even if the app still has the old client secret.
 
 The clients themselves are not hand-rebuilt: the provisioning unit creates
 missing clients on its next run and re-registers the same sops secret value,
 so app configuration does not change. Force it if needed:
 
 ```bash
-systemctl start pocket-id-clients
+systemctl restart pocket-id-clients
 ```
 
 Then:

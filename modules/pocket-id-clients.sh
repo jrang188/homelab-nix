@@ -24,19 +24,29 @@ if [[ -z "$api_key" ]]; then
   exit 1
 fi
 
-auth=(-H "X-API-KEY: $api_key")
 tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+auth_file=$(mktemp)
+trap 'rm -f "$tmp" "$auth_file"' EXIT
+# Keep the admin key out of curl's argv (and therefore /proc/<pid>/cmdline).
+printf 'X-API-KEY: %s\n' "$api_key" > "$auth_file"
+auth=(-H "@$auth_file")
 
 # Pocket ID starts just before this unit; give it a few seconds to answer.
 ready=false
 for _ in {1..30}; do
   # -g: the bracketed pagination key would otherwise be read as a curl glob.
-  if curl -gfsS "${auth[@]}" "$api/api/oidc/clients?pagination[limit]=1" >/dev/null; then
-    ready=true
-    break
-  fi
-  sleep 1
+  status=$(curl -g -sS -o /dev/null -w '%{http_code}' "${auth[@]}" "$api/api/oidc/clients?pagination[limit]=1" || true)
+  case "$status" in
+    200)
+      ready=true
+      break
+      ;;
+    401 | 403)
+      echo "Pocket ID rejected the static API key (HTTP $status)" >&2
+      exit 1
+      ;;
+    *) sleep 1 ;;
+  esac
 done
 if [[ "$ready" != true ]]; then
   echo "Pocket ID API did not become ready at $api" >&2

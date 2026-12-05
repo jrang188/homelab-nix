@@ -77,13 +77,13 @@ pkgs.testers.nixosTest {
     # reconciler.
     machine.wait_until_succeeds(
         "systemctl show -p ActiveState --value pocket-id-clients "
-        "| grep -Eq '^(inactive|failed)$'"
+        "| grep -Eq '^(active|failed)$'"
     )
     assert (
         machine.succeed("systemctl show -p Result --value pocket-id-clients").strip()
         == "success"
     ), "initial pocket-id-clients run failed"
-    machine.succeed("systemctl start pocket-id-clients")
+    machine.succeed("systemctl restart pocket-id-clients")
     machine.wait_until_succeeds(
         "curl -fsS -H 'X-API-KEY: test-static-api-key' "
         "http://127.0.0.1:1411/api/oidc/clients/test | grep -q '\"id\":\"test\"'"

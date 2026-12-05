@@ -65,7 +65,8 @@ in
       owner = "paperless";
       group = "paperless";
       mode = "0400";
-      restartUnits = [ "paperless.service" ];
+      # The web unit is the OIDC consumer; there is no `paperless.service`.
+      restartUnits = [ "paperless-web.service" ];
     };
 
     services.paperless = {
