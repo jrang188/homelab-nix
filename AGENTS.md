@@ -41,6 +41,9 @@ the re-advertise ordering that services are easy to get wrong):
 - CI (`.github/workflows/ci.yml`) runs `nix flake check --all-systems` and
   builds the host system. Passing `main` runs publish to `deploy-liberty-prime`.
   Check with `gh run list` / `gh run view` after pushing.
+- Dependency updates: Renovate opens PRs from `.github/renovate.json`; see
+  the Dependency Dashboard issue or `gh pr list --author renovate[bot]`.
+  Weekly flake PRs merge by hand; routine action PRs auto-merge.
 - Edit a host's secrets: `sops hosts/<host>/secrets.yaml`. The host's age
   key is derived from its own SSH host key, so editing works from any
   machine holding the `sterling_mbp` recovery key (registered in
@@ -123,6 +126,25 @@ has been removed.)
 03:00–05:00 local time. Unit names are
 `nixos-upgrade.service`/`nixos-upgrade.timer`. Only CI advances the deployment
 branch; it must match `deploy-${networking.hostName}`.
+
+### Dependency updates (Renovate)
+
+The hosted Mend Renovate app owns `flake.lock` and the GitHub Actions pins;
+policy lives in `.github/renovate.json` and the rationale in
+[ADR 0005](docs/adr/0005-renovate-for-dependency-updates.md). A weekly
+lock-file-maintenance PR runs `nix flake update` (Monday early,
+America/Vancouver). Because merging `main` deploys and CI only boots the
+observability stack, that PR is **never auto-merged** — review the system diff
+and the app versions it changes. Routine action updates
+(digest/pin/patch/minor) are grouped and auto-merged; major action bumps stay
+manual.
+
+Renovate is the only dependency bot: Dependabot has no Nix ecosystem, and a
+scheduled `update-flake-lock` workflow would create PRs with `GITHUB_TOKEN`
+that do not trigger CI. Bare action SHAs without a `# vX` comment are
+invisible to Renovate; `DIX`'s nixpkgs ref in `ci.yml` is intentionally
+unmanaged. If Renovate stops producing the weekly PR, `nix flake update` and a
+normal PR are the fallback.
 
 ### Accepted risk: no encryption, no backups
 

@@ -68,6 +68,13 @@ Automatic reboots are limited to 03:00–05:00 local time. GitHub Actions
 advances the branch only after a `main` commit passes the flake checks and
 system build.
 
+## Dependency update
+
+A Renovate PR. Routine GitHub Actions updates are CI-only and auto-merged.
+The weekly `flake.lock` update advances nixpkgs and the other inputs, so
+merging it deploys; it is never auto-merged. See
+[ADR 0005](docs/adr/0005-renovate-for-dependency-updates.md).
+
 ## Retired: k3s agent
 
 Until 2026-11, `liberty-prime` (then named `k3s-agent-hml`) joined a

@@ -104,6 +104,17 @@ See [`CLAUDE.md`](CLAUDE.md) / [`AGENTS.md`](AGENTS.md) for the fuller
 architecture notes (secrets flow, unattended upgrades, the accepted
 unencrypted-disk risk) aimed at coding agents working in this repo.
 
+## Dependency updates
+
+Renovate (the hosted Mend app) maintains `flake.lock` and the GitHub Actions
+pins — policy in [`.github/renovate.json`](.github/renovate.json), rationale in
+[ADR 0005](docs/adr/0005-renovate-for-dependency-updates.md). A weekly Monday
+PR runs `nix flake update`; it is **never auto-merged**, because merging
+deploys and CI only boots the observability stack. Routine action updates are
+grouped and auto-merged; major action bumps stay manual. The Dependency
+Dashboard issue lists pending work. If Renovate is unavailable, `nix flake
+update` plus a normal PR is the fallback.
+
 ## Tailnet services as code
 
 Tailscale Services (`svc:` names like `miniflux.tail8255cc.ts.net`) are
