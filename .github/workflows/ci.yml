@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: nix flake check
         run: nix flake check --all-systems --no-update-lock-file --print-build-logs
@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Build liberty-prime
         run: nix build ".#$LIBERTY_PRIME_SYSTEM" --out-link "$RUNNER_TEMP/liberty-prime" --no-update-lock-file --print-build-logs
@@ -84,7 +84,7 @@ jobs:
           path: ${{ runner.temp }}/liberty-prime.json
           key: liberty-prime-dix-v1-${{ github.event.pull_request.base.sha }}
 
-      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
         if: steps.cache.outputs.cache-hit != 'true'
 
       - name: Build and snapshot the base on a cache miss
@@ -118,7 +118,7 @@ jobs:
           pattern: liberty-prime-*
           path: ${{ runner.temp }}/snapshots
 
-      - uses: DeterminateSystems/nix-installer-action@2559b44fed7d4fc978e8dd0e379661afb8b73590
+      - uses: DeterminateSystems/nix-installer-action@3138316df39ed29be04236d7ffc686fa525866aa # v23
 
       - name: Write the system diff to the run summary
         env:
