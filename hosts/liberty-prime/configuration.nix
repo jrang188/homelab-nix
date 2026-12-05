@@ -16,17 +16,21 @@
     ../../modules/auto-upgrade.nix
   ];
 
-  homelab.tailnet.domain = "tail8255cc.ts.net";
+  homelab = {
+    tailnet.domain = "tail8255cc.ts.net";
+    miniflux = {
+      enable = true;
+      baseUrl = "https://miniflux.tail8255cc.ts.net";
+    };
+    paperless.enable = true;
+    pocketId.enable = true;
+    glance.enable = true;
+    karakeep = {
+      enable = true;
+      disableSignups = true;
+    };
 
-  homelab.miniflux = {
-    enable = true;
-    baseUrl = "https://miniflux.tail8255cc.ts.net";
   };
-
-  homelab.paperless.enable = true;
-  homelab.pocketId.enable = true;
-  homelab.glance.enable = true;
-  homelab.karakeep.enable = true;
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
