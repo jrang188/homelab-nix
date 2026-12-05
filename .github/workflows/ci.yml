@@ -2,9 +2,18 @@ name: ci
 
 on:
   push:
-    branches-ignore:
-      - deploy-liberty-prime
+    # main is the only branch that needs a push run: it publishes the deploy
+    # branch. Other branches are covered by pull_request, so this avoids the
+    # duplicate push+PR run for every branch.
+    branches:
+      - main
   pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  # Superseded PR commits do not need to finish; main runs must not be
+  # cancelled because the publish job follows the build.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
