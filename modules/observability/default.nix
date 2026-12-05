@@ -123,9 +123,15 @@ in
     # Pocket ID client secret. Grafana reads it through $__file{} below, as the
     # grafana user; a rotated value re-runs the Pocket ID provisioning unit so
     # the two sides agree.
+    #
+    # Root owns the file and the grafana group gets read access. The reconciler
+    # runs as root but with an empty capability bounding set (no
+    # CAP_DAC_OVERRIDE), so it cannot read a grafana-owned 0400 file; and
+    # Grafana still needs to read it directly.
     sops.secrets."grafana-oidc-client-secret" = lib.mkIf config.homelab.oidc.enable {
-      owner = "grafana";
-      mode = "0400";
+      owner = "root";
+      group = "grafana";
+      mode = "0440";
       restartUnits = [ "grafana.service" "pocket-id-clients.service" ];
     };
 

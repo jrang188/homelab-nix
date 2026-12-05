@@ -35,6 +35,31 @@ in
     homelab.oidc.enable = lib.mkDefault true;
     homelab.oidc.internalUrl = lib.mkDefault "http://127.0.0.1:${toString port}";
 
+    # The reconciler runs as root with an empty capability bounding set, so it
+    # cannot read a secret file owned by another user. Catch that at evaluation
+    # instead of letting the unit crash-loop on activation.
+    assertions = lib.mapAttrsToList (
+      id: client:
+      let
+        sopsSecrets = lib.filter (secret: secret.path == client.secretFile) (
+          lib.attrValues config.sops.secrets
+        );
+        # sops-nix leaves owner null for the default, which installs as root.
+        rootReadable =
+          sopsSecrets == [ ]
+          || lib.any (secret: secret.owner == "root" || secret.owner == null) sopsSecrets;
+      in
+      {
+        assertion = client.isPublic || client.secretFile == null || rootReadable;
+        message = ''
+          homelab.oidc.clients.${id}: the client secret must be readable by
+          pocket-id-clients.service, which runs as root without CAP_DAC_OVERRIDE.
+          Set owner = "root" on the sops secret (use group = "<app>" and
+          mode = "0440" when the app also reads the file directly).
+        '';
+      }
+    ) config.homelab.oidc.clients;
+
     # Base64 key that encrypts the stored signing material. Losing it means
     # every OIDC client has to be re-registered, and there are no backups
     # (ADR-0004), so treat it like the host's own SSH key.

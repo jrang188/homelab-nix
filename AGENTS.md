@@ -95,9 +95,11 @@ client when `homelab.oidc.enable` is true (the default when Pocket ID is on),
 and `modules/pocket-id.nix` reconciles those clients through the Pocket ID
 admin API using `STATIC_API_KEY` from sops. Client secrets live in sops;
 `modules/pocket-id-clients.sh` supplies them and rotates them when the sops
-value changes. Local passwords stay enabled as break-glass. Glance has no
-OIDC support and stays on its own auth. The by-hand linking steps are in
-`docs/runbooks/pocket-id-sso.md`.
+value changes. The reconciler runs as root with an empty capability bounding
+set, so those files must be root-owned (an app that reads its own file uses
+`group = "<app>"`, mode `0440`). Local passwords stay enabled as break-glass.
+Glance has no OIDC support and stays on its own auth. The by-hand linking steps
+are in `docs/runbooks/pocket-id-sso.md`.
 
 When adding an app, sweep for stray listeners before calling it done:
 `ss -ltnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\])'` — the only

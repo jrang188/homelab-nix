@@ -100,6 +100,13 @@ for id in "${client_ids[@]}"; do
     echo "Client $id is confidential but has no secretFile" >&2
     exit 1
   fi
+  if [[ ! -r "$secret_file" ]]; then
+    echo "Client secret file for $id is not readable by pocket-id-clients: $secret_file" >&2
+    echo "The unit runs as root without CAP_DAC_OVERRIDE, so the file must be" >&2
+    echo "root-owned (owner = \"root\"; use group = \"<app>\" and mode = \"0440\"" >&2
+    echo "when the app also reads it directly)." >&2
+    exit 1
+  fi
 
   secret=$(tr -d '\n' < "$secret_file")
   if [[ -z "$secret" ]]; then
