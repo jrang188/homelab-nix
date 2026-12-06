@@ -21,6 +21,10 @@ in
   #   - the ACL needs a `grants` entry for the service (or its tag) and an
   #     `autoApprovers.services` entry (or a manual console approval).
   #     Approval is a control-plane state, not something this unit can see.
+  #     A run that lands before approval converges exits 0 and leaves the VIP
+  #     answering 503, and it stays there: restart this unit (or rerun the
+  #     `tailscale serve` line) after the control plane settles. Do not debug
+  #     the proxy config first; re-advertising is the fix.
   #
   # Removing an entry here does not remove its endpoint from tailscaled's
   # serve config; run `tailscale serve clear svc:<name>` for that.
