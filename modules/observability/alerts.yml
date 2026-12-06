@@ -78,11 +78,22 @@ groups:
             degraded. `systemctl status {{ $labels.job }}` on the host.
 
       - alert: DiskFillingUpFast
+        # Require a real 6h window before extrapolating. A freshly added
+        # host spends its first minutes installing packages, and a short
+        # window turns that one-off drop into a bogus "full within 24h"
+        # (hermes did exactly this on 2026-12-06). 240 samples ≈ 2h at the
+        # 30s global scrape interval.
         expr: |
-          predict_linear(
-            node_filesystem_free_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}[6h],
-            24 * 3600
-          ) < 0
+          (
+            predict_linear(
+              node_filesystem_free_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}[6h],
+              24 * 3600
+            ) < 0
+          )
+          and
+          count_over_time(
+            node_filesystem_free_bytes{mountpoint="/",fstype!~"tmpfs|overlay|squashfs"}[6h]
+          ) >= 240
         for: 30m
         labels:
           severity: warning
