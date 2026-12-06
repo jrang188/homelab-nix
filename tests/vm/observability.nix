@@ -77,6 +77,22 @@ pkgs.testers.nixosTest {
     for panel in ("Pressure (PSI)", "Journal logs"):
         assert panel in dashboard, f"dashboard is missing the {panel!r} panel: {dashboard[:400]}"
 
+    # The hermes dashboard is a separate file served by the same provider; its
+    # panels only exist if that file was provisioned too.
+    machine.wait_until_succeeds(
+        "curl -fsS -u admin:test-grafana-admin-password "
+        "http://127.0.0.1:3000/api/dashboards/uid/hermes "
+        "| grep -q hermes"
+    )
+    hermes_dashboard = machine.succeed(
+        "curl -fsS -u admin:test-grafana-admin-password "
+        "http://127.0.0.1:3000/api/dashboards/uid/hermes"
+    )
+    for panel in ("Gateway up", "Journal logs"):
+        assert panel in hermes_dashboard, (
+            f"hermes dashboard is missing the {panel!r} panel: {hermes_dashboard[:400]}"
+        )
+
     # -- Prometheus ---------------------------------------------------------
     # `up{job="node"}` is the one series that depends on the whole chain:
     # node_exporter listening on loopback and the scrape config matching it.
@@ -89,8 +105,17 @@ pkgs.testers.nixosTest {
 
     # Rules are loaded from alerts.yml; SmartHealthFailed and the alert on
     # alertmanager's own delivery failures are the newest additions and the
-    # ones a stale ruleFiles entry would lose.
-    for alert in ("PrometheusAlertDeliveryFailing", "SmartHealthFailed"):
+    # ones a stale ruleFiles entry would lose. The Hermes rules are newest of
+    # all and cover the OTLP-fed gateway metrics.
+    for alert in (
+        "PrometheusAlertDeliveryFailing",
+        "SmartHealthFailed",
+        "HermesGatewayDown",
+        "HermesGatewaySilent",
+        "HermesPlatformDown",
+        "HermesPreviousExitOOM",
+        "HermesMemoryPressureCritical",
+    ):
         machine.wait_until_succeeds(
             f"curl -fsS http://127.0.0.1:9090/api/v1/rules | grep -q {alert}"
         )
@@ -161,6 +186,41 @@ pkgs.testers.nixosTest {
         "http://127.0.0.1:3100/loki/api/v1/query_range | grep -q alloy-relabel-probe"
     )
 
+    # -- Alloy OTLP -> Prometheus remote write -----------------------------
+    # Exercises the whole new path: OTLP/HTTP receiver ->
+    # otelcol.exporter.prometheus -> prometheus.remote_write -> Prometheus.
+    # This is why Prometheus needs --web.enable-remote-write-receiver; without
+    # it the remote-write POST is answered with 404/405 and the series never
+    # appear.
+    machine.wait_for_open_port(4318)
+    otlp_ts = time.time_ns()
+    otlp_payload = {
+        "resourceMetrics": [{
+            "resource": {"attributes": [
+                {"key": "service.name", "value": {"stringValue": "hermes-gateway"}},
+                {"key": "service.instance.id", "value": {"stringValue": "vmtest"}},
+            ]},
+            "scopeMetrics": [{
+                "scope": {"name": "vmtest", "version": "1.0.0"},
+                "metrics": [{
+                    "name": "hermes.gateway.up",
+                    "gauge": {"dataPoints": [{
+                        "timeUnixNano": str(otlp_ts),
+                        "asInt": "1",
+                    }]},
+                }],
+            }],
+        }],
+    }
+    machine.succeed(
+        "curl -fsS -X POST -H 'Content-Type: application/json' "
+        f"http://127.0.0.1:4318/v1/metrics -d {shlex.quote(json.dumps(otlp_payload))}"
+    )
+    machine.wait_until_succeeds(
+        "curl -fsS --get --data-urlencode 'query=hermes_gateway_up' "
+        "http://127.0.0.1:9090/api/v1/query | grep -q '\"1\"'"
+    )
+
     # -- Loki ruler --------------------------------------------------------
     # Rules are read from the store path at startup; a broken directory or an
     # unparseable expression leaves the ruler empty without failing the unit.
@@ -169,6 +229,9 @@ pkgs.testers.nixosTest {
     # loads nothing and this endpoint answers 400, so this is the check that
     # pins the layout.
     machine.succeed("curl -fsS http://127.0.0.1:3100/loki/api/v1/rules | grep -q KernelOOMKilled")
+    machine.succeed(
+        "curl -fsS http://127.0.0.1:3100/loki/api/v1/rules | grep -q HermesLogPipelineSilent"
+    )
 
     # -- smartctl exporter -------------------------------------------------
     # QEMU disks are virtio and expose no SMART data, so there is nothing to

@@ -20,17 +20,22 @@ works locally and catches wiring/eval errors without needing to build.
     `grafana-admin-password`, and the two webhook URLs that reach Alertmanager
     through the `alertmanager-env` sops template, `discord-webhook-url` and
     `healthchecks-ping-url`);
-  - Grafana serving `/api/health`, with the provisioned dashboard readable
-    over the API as admin and containing the current revision's panels;
+  - Grafana serving `/api/health`, with both provisioned dashboards
+    (`liberty-prime` and `hermes`) readable over the API as admin and
+    containing the current revision's panels;
   - Prometheus scraping `up{job="node"}` and having loaded the `alerts.yml`
-    rules;
+    rules, including the Hermes gateway alerts;
   - Alertmanager accepting its env-substituted config (the `$DISCORD_WEBHOOK`
     and `$HEALTHCHECKS_PING` placeholders are only valid after `envsubst`, so
     nothing at build time checks it);
   - a direct Loki push/query round-trip, and then a journal entry pushed by
     Alloy that is queried back *through its promoted `unit` label* — the
     assertion that the relabel rules in the Alloy config actually landed;
-  - the Loki ruler having loaded its LogQL rules;
+  - an OTLP/HTTP metric posted to Alloy's receiver and read back from
+    Prometheus — the receiver → `otelcol.exporter.prometheus` →
+    `prometheus.remote_write` path, plus the remote-write receiver flag;
+  - the Loki ruler having loaded its LogQL rules, including
+    `HermesLogPipelineSilent`;
   - the smartctl exporter unit running and being scrapeable (QEMU disks give
     it no SMART data, so only the scrape is asserted).
 

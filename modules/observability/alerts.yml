@@ -37,8 +37,8 @@ groups:
           summary: "Memory pressure on {{ $labels.instance }} ({{ $value | humanizePercentage }} used)"
           description: >-
             More than 90% of memory has been in use for 15 minutes. This is
-            what OOM-killed Authentik on the old cluster; the host has 16 GB
-            and full-disk swap is not configured.
+            what OOM-killed Authentik on the old cluster; check the host's
+            total memory and whether swap is configured.
 
       - alert: FailedSystemdUnit
         expr: node_systemd_unit_state{state="failed"} == 1
@@ -105,6 +105,69 @@ groups:
             backup and no second disk (ADR-0004) this is the earliest
             warning a dying drive can give: plan the replacement now.
             `smartctl -a /dev/<device>` for the details.
+
+      # Hermes gateway health. The gateway runs as a systemd user unit on the
+      # hermes VM, so node_exporter's systemd collector cannot see it; these
+      # series come from Hermes's own OTLP export, via Alloy.
+      - alert: HermesGatewayDown
+        expr: hermes_gateway_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Hermes gateway reports itself down"
+          description: >-
+            The gateway's own heartbeat reports it as down. Check `hermes
+            monitoring status` and the user unit `hermes-gateway.service` on
+            the VM (`systemctl --user status hermes-gateway.service`).
+
+      - alert: HermesGatewaySilent
+        expr: absent_over_time(hermes_gateway_up[5m]) == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hermes gateway has stopped exporting metrics"
+          description: >-
+            No `hermes_gateway_up` series has been visible for 10 minutes.
+            Either the gateway process is gone, the OTLP -> Alloy path is
+            broken, or the OTLP endpoint is not configured. This is the
+            missing-series companion to HermesGatewayDown: that alert cannot
+            fire when nothing is exported at all.
+
+      - alert: HermesPlatformDown
+        expr: hermes_platform_up == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hermes platform {{ $labels.hermes_platform }} is down"
+          description: >-
+            The {{ $labels.hermes_platform }} bridge is explicitly reporting
+            down. Check that platform's connector on the VM.
+
+      - alert: HermesPreviousExitOOM
+        expr: hermes_gateway_previous_exit{hermes_previous_exit=~"oom_kill_cgroup|oom_kill_host|suspected_oom|watchdog_memory_starved"} == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hermes gateway's previous life ended with OOM evidence ({{ $labels.hermes_previous_exit }})"
+          description: >-
+            The previous gateway exit carries OOM evidence. The value persists
+            for the current boot, so restart the gateway after checking host
+            memory.
+
+      - alert: HermesMemoryPressureCritical
+        expr: hermes_gateway_memory_pressure{hermes_memory_pressure="critical"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Hermes gateway reports critical host memory pressure"
+          description: >-
+            Hermes's own 30-second heartbeat reports critical host memory
+            pressure. Inspect host memory and the gateway's RSS.
 
       # Always firing. Alertmanager routes it solely to the external deadman
       # service once a day; if the host — or any part of the alerting path —

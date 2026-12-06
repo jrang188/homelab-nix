@@ -29,13 +29,14 @@ public port.
 | Glance (dashboard) | `https://glance.tail8255cc.ts.net` | 8090 |
 | Karakeep (bookmarks) | `https://karakeep.tail8255cc.ts.net` | 3020 |
 
-Supporting services are also loopback-only, but reached by another service
-rather than published: Prometheus (9090), Alertmanager (9093), node_exporter
-(9100, scraped by Prometheus), the smartctl exporter (9633), Loki (3100) with
-Alloy shipping the systemd journal into it, PostgreSQL (5432), Paperless's Tika
-(9998) and Gotenberg (3001), and Karakeep's Meilisearch (7700) and headless
-Chromium (9222). Grafana is the only monitoring-stack service with a Tailscale
-Service.
+Supporting services stay loopback-only: Prometheus (9090), Alertmanager (9093),
+node_exporter (9100, scraped by Prometheus), the smartctl exporter (9633),
+Alloy's own UI (12345), PostgreSQL (5432), Paperless's Tika (9998) and
+Gotenberg (3001), and Karakeep's Meilisearch (7700) and headless Chromium
+(9222). Loki (3100) and the Alloy OTLP receiver (4318) also listen on
+loopback, but are published as `svc:loki` / `svc:alloy` so the hermes VM can
+push its journal and gateway metrics; neither ingress has authentication.
+Grafana is the only monitoring-stack service published for humans.
 
 Verify the app layer from any tailnet machine — use GET, not `curl -I`, since
 Granian and Pocket ID do not answer HEAD promptly:
@@ -125,9 +126,10 @@ control-plane objects, so they live in the sibling
 plus one line of Nix. The ACL is written once: every service carries
 `tag:homelab-svc`, covered by a tag-based grant and auto-approver.
 
-That root has **not been applied**. The six current objects were created by
-hand, so until it is, adding an app needs the manual step in the runbook rather
-than `tofu apply`.
+That root is managed from its local state (see its README before planning).
+The host can only advertise a Service that already exists, so apply
+`terraform/tailnet` before deploying a new `homelab.tailscaleServices` entry;
+the manual runbook below is the fallback if the root is unavailable.
 
 The host side is `modules/tailscale-serve.nix`, which generates
 `homelab.tailscaleServices.<name>.port` units. A node advertises a Service but

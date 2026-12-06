@@ -25,9 +25,10 @@ importing the same modules.
 | `pocket-id-clients.sh` | Reconciler run by `pocket-id-clients.service`: reads `homelab.oidc.clients` and the `*-oidc-client-secret` files as root, PUTs existing clients, creates missing ones on 404, and rotates a client's Pocket ID secret when the sops value changes (SHA-256 state in `/var/lib/pocket-id-clients`, old secrets deleted). Secret files must be root-owned; an app that reads its own file uses `group = "<app>"`, mode `0440`. Wrapped in `pkgs.writeShellApplication`, so shellcheck runs at build. | — | — | — |
 | `glance.nix` | Feed dashboard. sops-held cookie signing key and admin password rendered into `/run/glance/glance.yaml`; server stats, service shortcuts and GitHub releases. | 8090 | `glance-auth-secret`, `glance-admin-password` | `glance` |
 | `karakeep.nix` | Bookmark manager. SQLite in `/var/lib/karakeep`, Next.js `HOSTNAME` pinned to loopback, Meilisearch + headless Chromium, OpenRouter tagging and OpenCode Go/Qwen embeddings through a sops env template. OIDC login through Pocket ID; `disableSignups` optionally closes signups (true on this host), existing account linked by matching email. | 3020, 7700, 9222 | `karakeep-openrouter-api-key`, `karakeep-opencode-api-key`, `karakeep-oidc-client-secret` | `karakeep` |
-| `observability/default.nix` | Prometheus + node_exporter + smartctl exporter + Alertmanager, Grafana with provisioned datasources/dashboards, Loki + Alloy for logs, the Loki ruler's log-based alerts delivered through Alertmanager, and the always-firing Watchdog heartbeat routed to an external deadman service. Grafana SSO through Pocket ID (generic OAuth; `role_attribute_path` maps the SSO user to org Admin, local `admin` stays break-glass). | see table below | `grafana-secret-key`, `grafana-admin-password`, `grafana-oidc-client-secret`, `discord-webhook-url`, `healthchecks-ping-url` | `grafana` |
+| `observability/default.nix` | Prometheus + node_exporter + smartctl exporter + Alertmanager, Grafana with provisioned datasources/dashboards, Loki + Alloy for logs, the Loki ruler's log-based alerts delivered through Alertmanager, and the always-firing Watchdog heartbeat routed to an external deadman service. Also ingests hermes: its node_exporter in the `node` job, its journal through `svc:loki`, and its gateway OTLP metrics through `svc:alloy` → Alloy → Prometheus remote write. Grafana SSO through Pocket ID (generic OAuth; `role_attribute_path` maps the SSO user to org Admin, local `admin` stays break-glass). | see table below | `grafana-secret-key`, `grafana-admin-password`, `grafana-oidc-client-secret`, `discord-webhook-url`, `healthchecks-ping-url` | `grafana`, `loki`, `alloy` |
 | `observability/alerts.yml` | Prometheus alert rules. | — | — | — |
 | `observability/dashboards/liberty-prime.json` | Provisioned dashboard, read by Grafana's file provider with UI updates/deletion disabled. | — | — | — |
+| `observability/dashboards/hermes.json` | Provisioned hermes dashboard: gateway health, memory pressure, previous exit, node CPU/memory/disk, and journal logs. | — | — | — |
 
 ## Live listener map
 
@@ -41,6 +42,7 @@ Everything below is `127.0.0.1` (or `[::ffff:127.0.0.1]` for Tika) on purpose.
 | 3001 | gotenberg | `paperless.nix` |
 | 3020 | karakeep-web | `karakeep.nix` |
 | 3100 / 9095 | loki (http / grpc) | `observability` |
+| 4318 | alloy (OTLP HTTP receiver) | `observability` |
 | 5432 | postgres | `postgres.nix` |
 | 7700 | meilisearch | `karakeep.nix` |
 | 8080 | miniflux | `miniflux.nix` |
@@ -51,8 +53,13 @@ Everything below is `127.0.0.1` (or `[::ffff:127.0.0.1]` for Tika) on purpose.
 | 9222 | karakeep-browser | `karakeep.nix` |
 | 9633 | smartctl exporter | `observability` |
 | 9998 | tika | `paperless.nix` |
-| 12345 | alloy (own UI) | `observability` |
+| 12345 | alloy (own UI/metrics) | `observability` |
 | 28981 | paperless (granian) | `paperless.nix` |
+
+Prometheus runs with `--web.enable-remote-write-receiver`, and Alloy's OTLP
+receiver converts hermes gateway metrics into Prometheus remote write on
+127.0.0.1:9090; Loki (3100) and Alloy (4318) are published as `svc:` objects
+only so the hermes VM can push to them.
 
 ## Conventions
 

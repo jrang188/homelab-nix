@@ -16,11 +16,11 @@ expected.
 
 `tailnet/` does not live here: the Tailscale Services (`svc:` objects) that
 expose apps are control-plane resources a node can advertise but not create, so
-they are codified in `../opentofu-infra/terraform/tailnet/` (not yet applied;
-the six current objects were created by hand). The ACL there is tag-based
-(`tag:homelab-svc`) and should not need per-service edits. Adding an app is one
-line there plus one `homelab.tailscaleServices.<name>.port` here, until the
-OpenTofu root is applied.
+they are codified in `../opentofu-infra/terraform/tailnet/` and managed from
+that root's local state. The ACL there is tag-based (`tag:homelab-svc`) and
+should not need per-service edits. Adding an app is one line there plus one
+`homelab.tailscaleServices.<name>.port` here; apply the tailnet root first,
+because a missing Service fails silently at advertise time.
 
 Doing it without OpenTofu (normal shape of the three steps, the ETag rule, and
 the re-advertise ordering that services are easy to get wrong):
@@ -80,16 +80,21 @@ Apps are native NixOS services, not containers, enabled through
 |---|---|---|
 | Miniflux | 8080 | `modules/miniflux.nix` |
 | Grafana | 3000 | `modules/observability` |
+| Loki (hermes ingest) | 3100 | `modules/observability` |
+| Alloy OTLP receiver (hermes ingest) | 4318 | `modules/observability` |
 | Paperless-ngx | 28981 | `modules/paperless.nix` |
 | Pocket ID | 1411 | `modules/pocket-id.nix` |
 | Glance | 8090 | `modules/glance.nix` |
 | Karakeep | 3020 | `modules/karakeep.nix` |
 
 Prometheus (9090), Alertmanager (9093), node_exporter (9100), the smartctl
-exporter (9633), Loki (3100), Alloy and PostgreSQL (5432) are loopback-only;
-Grafana is the only one of the monitoring stack published. Paperless pulls in
-Tika (9998) and Gotenberg (3001) for office/e-mail imports, and Karakeep pulls
-in Meilisearch (7700) and a headless Chromium (9222) for search and screenshots.
+exporter (9633), Alloy's own UI/metrics listener (12345) and PostgreSQL (5432)
+are loopback-only. Grafana is published for humans; Loki (3100) and the Alloy
+OTLP receiver (4318) are published as `svc:loki` / `svc:alloy` only so the
+hermes VM can push its journal and gateway metrics, and neither ingest ingress
+has authentication. Paperless pulls in Tika (9998) and Gotenberg (3001) for
+office/e-mail imports, and Karakeep pulls in Meilisearch (7700) and a headless
+Chromium (9222) for search and screenshots.
 
 ### Single sign-on
 

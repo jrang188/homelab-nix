@@ -10,9 +10,9 @@ which is where TLS terminates.
 
 Deliberately **not** owned here:
 
-- the `svc:` objects and the tailnet ACL — control-plane state, currently
-  created by hand following `docs/runbooks/tailscale-services.md`, codified but
-  unapplied in `opentofu-infra/terraform/tailnet/`;
+- the `svc:` objects and the tailnet ACL — control-plane state in
+  `opentofu-infra/terraform/tailnet/`, managed from that root's local state
+  (the manual runbook is the fallback);
 - backups and disk encryption — accepted risk, see
   [ADR 0004](docs/adr/0004-unencrypted-single-disk-accepted.md).
 

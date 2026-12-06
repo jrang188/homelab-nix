@@ -5,13 +5,16 @@
   ...
 }:
 let
-  # Everything here listens on loopback. Grafana is the one piece on the
-  # tailnet (`homelab.tailscaleServices.grafana`); reach the rest over SSH,
+  # Everything here listens on loopback. Grafana is published for humans as
+  # `svc:grafana`; Loki (3100) and the Alloy OTLP receiver (4318) are published
+  # as `svc:loki` / `svc:alloy` only so the hermes VM can push ingest to them.
+  # Reach everything else over SSH,
   # e.g. `ssh -L 9090:127.0.0.1:9090 root@liberty-prime`.
   grafanaPort = 3000;
   prometheusPort = 9090;
   alertmanagerPort = 9093;
   lokiPort = 3100;
+  alloyOtlpPort = 4318;
 
   alloyConfig = pkgs.writeText "config.alloy" ''
     // Journal -> local Loki. `path` is left unset so Alloy discovers both
@@ -54,6 +57,31 @@ let
       forward_to    = [loki.write.local.receiver]
       relabel_rules = loki.relabel.journal.rules
     }
+
+    // Hermes gateway health over OTLP/HTTP. The receiver is tailnet-facing only
+    // through `svc:alloy`; pin it to loopback like every other listener.
+    //
+    // Only metrics are wired. Traces are dropped (there is no Tempo) and OTLP
+    // logs are dropped too (the journal already carries logs); what Hermes
+    // exports is content-free gateway health, not message text.
+    otelcol.receiver.otlp "hermes" {
+      http {
+        endpoint = "127.0.0.1:${toString alloyOtlpPort}"
+      }
+      output {
+        metrics = [otelcol.exporter.prometheus.hermes.input]
+      }
+    }
+
+    otelcol.exporter.prometheus "hermes" {
+      forward_to = [prometheus.remote_write.local.receiver]
+    }
+
+    prometheus.remote_write "local" {
+      endpoint {
+        url = "http://127.0.0.1:${toString prometheusPort}/api/v1/write"
+      }
+    }
   '';
 
   # Loki's local rule store is not a flat directory: it scans
@@ -63,6 +91,9 @@ let
   # header, so the journal streams live under that tenant too. A file at the
   # top of the directory is silently ignored: the store lists no users, the
   # ruler evaluates nothing, and `GET /loki/api/v1/rules` answers 400.
+  #
+  # The file holds multiple groups (`liberty-prime-logs` and `hermes-logs`);
+  # `destination` names the file for the tenant, not a single group.
   lokiTenant = "fake";
   lokiRules = pkgs.writeTextFile {
     name = "loki-rules";
@@ -94,6 +125,19 @@ let
                   Alloy can run while silently reading nothing (the adm-group
                   failure mode); this is the only alert that notices. Check
                   `systemctl status alloy` and the alloy job in Prometheus.
+
+        - name: hermes-logs
+          rules:
+            - alert: HermesLogPipelineSilent
+              expr: absent_over_time({host="hermes"}[10m]) == 1
+              for: 5m
+              labels:
+                severity: warning
+              annotations:
+                summary: "No journal entries have reached Loki from hermes for 15 minutes"
+                description: >-
+                  The hermes Alloy journal pipeline is silent. Check `systemctl status alloy`
+                  on hermes and the `svc:loki` path from the VM.
     '';
   };
 in
@@ -156,7 +200,12 @@ in
       port = prometheusPort;
       retentionTime = "30d";
       # No first-class option for the size cap.
-      extraFlags = [ "--storage.tsdb.retention.size=8GB" ];
+      extraFlags = [
+        "--storage.tsdb.retention.size=8GB"
+        # Alloy forwards Hermes OTLP metrics with a remote-write POST; without
+        # this the endpoint answers 404/405 and the series never appear.
+        "--web.enable-remote-write-receiver"
+      ];
 
       globalConfig = {
         scrape_interval = "30s";
@@ -172,6 +221,10 @@ in
           job_name = "node";
           static_configs = [
             { targets = [ "127.0.0.1:${toString config.services.prometheus.exporters.node.port}" ]; }
+            {
+              targets = [ "hermes.${config.homelab.tailnet.domain}:${toString config.services.prometheus.exporters.node.port}" ];
+              labels = { instance = "hermes"; };
+            }
           ];
         }
         {
@@ -289,8 +342,9 @@ in
       };
     };
 
-    # Logs: Alloy ships the systemd journal into Loki. Both stay on loopback;
-    # Grafana proxies the read queries, so neither needs a Tailscale Service.
+    # Logs: Alloy ships the systemd journal into Loki. Both stay on loopback
+    # locally; `svc:loki` is published only so the hermes VM can push its
+    # journal here. Grafana still reads through its loopback datasource.
     # Every app here logs to journald, so there is no per-app wiring.
     #
     # Retention is deliberately short: this disk has no backups (ADR-0004) and
@@ -463,6 +517,13 @@ in
     };
 
     homelab.tailscaleServices.grafana.port = grafanaPort;
+
+    # Loki and Alloy keep listening on loopback; these Services exist only so
+    # the hermes VM can push ingest across the tailnet. `svc:loki` proxies
+    # Loki's HTTP API (3100) and `svc:alloy` proxies the OTLP/HTTP receiver
+    # (4318). Neither ingress has authentication: any tailnet member can push.
+    homelab.tailscaleServices.loki.port = lokiPort;
+    homelab.tailscaleServices.alloy.port = alloyOtlpPort;
 
     # Provisioned by modules/pocket-id.nix; the admin password stays enabled
     # as break-glass. The first SSO login creates a matching Grafana user
