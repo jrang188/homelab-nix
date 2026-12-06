@@ -49,7 +49,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))",
+          "expr": "100 * (1 - avg(rate(node_cpu_seconds_total{instance=\"127.0.0.1:9100\",mode=\"idle\"}[5m])))",
           "legendFormat": "busy",
           "range": true,
           "refId": "A"
@@ -90,7 +90,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+          "expr": "100 * (1 - node_memory_MemAvailable_bytes{instance=\"127.0.0.1:9100\"} / node_memory_MemTotal_bytes{instance=\"127.0.0.1:9100\"})",
           "legendFormat": "used",
           "range": true,
           "refId": "A"
@@ -131,7 +131,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "100 * (1 - node_filesystem_avail_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"})",
+          "expr": "100 * (1 - node_filesystem_avail_bytes{instance=\"127.0.0.1:9100\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{instance=\"127.0.0.1:9100\",mountpoint=\"/\",fstype!~\"tmpfs|overlay|squashfs\"})",
           "legendFormat": "used",
           "range": true,
           "refId": "A"
@@ -169,7 +169,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "sum(node_systemd_unit_state{state=\"failed\"})",
+          "expr": "sum(node_systemd_unit_state{instance=\"127.0.0.1:9100\",state=\"failed\"})",
           "legendFormat": "failed",
           "range": true,
           "refId": "A"
@@ -253,7 +253,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "time() - node_boot_time_seconds",
+          "expr": "time() - node_boot_time_seconds{instance=\"127.0.0.1:9100\"}",
           "legendFormat": "uptime",
           "range": true,
           "refId": "A"
@@ -278,7 +278,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_disk_read_bytes_total{device!~\"loop.*|ram.*|sr.*|fd.*\"}[5m])",
+          "expr": "rate(node_disk_read_bytes_total{instance=\"127.0.0.1:9100\",device!~\"loop.*|ram.*|sr.*|fd.*\"}[5m])",
           "legendFormat": "{{device}} read",
           "range": true,
           "refId": "A"
@@ -286,7 +286,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_disk_written_bytes_total{device!~\"loop.*|ram.*|sr.*|fd.*\"}[5m])",
+          "expr": "rate(node_disk_written_bytes_total{instance=\"127.0.0.1:9100\",device!~\"loop.*|ram.*|sr.*|fd.*\"}[5m])",
           "legendFormat": "{{device}} write",
           "range": true,
           "refId": "B"
@@ -312,7 +312,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "100 * rate(node_disk_io_time_seconds_total{device!~\"loop.*|ram.*|sr.*|fd.*\"}[5m])",
+          "expr": "100 * rate(node_disk_io_time_seconds_total{instance=\"127.0.0.1:9100\",device!~\"loop.*|ram.*|sr.*|fd.*\"}[5m])",
           "legendFormat": "{{device}}",
           "range": true,
           "refId": "A"
@@ -338,7 +338,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_pressure_memory_stalled_seconds_total[5m])",
+          "expr": "rate(node_pressure_memory_stalled_seconds_total{instance=\"127.0.0.1:9100\"}[5m])",
           "legendFormat": "memory stalled",
           "range": true,
           "refId": "A"
@@ -346,7 +346,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_pressure_io_waiting_seconds_total[5m])",
+          "expr": "rate(node_pressure_io_waiting_seconds_total{instance=\"127.0.0.1:9100\"}[5m])",
           "legendFormat": "io waiting",
           "range": true,
           "refId": "B"
@@ -371,7 +371,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "node_load1",
+          "expr": "node_load1{instance=\"127.0.0.1:9100\"}",
           "legendFormat": "1m",
           "range": true,
           "refId": "A"
@@ -379,7 +379,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "node_load5",
+          "expr": "node_load5{instance=\"127.0.0.1:9100\"}",
           "legendFormat": "5m",
           "range": true,
           "refId": "B"
@@ -387,7 +387,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "node_load15",
+          "expr": "node_load15{instance=\"127.0.0.1:9100\"}",
           "legendFormat": "15m",
           "range": true,
           "refId": "C"
@@ -413,7 +413,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_network_receive_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
+          "expr": "rate(node_network_receive_bytes_total{instance=\"127.0.0.1:9100\",device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
           "legendFormat": "{{device}} rx",
           "range": true,
           "refId": "A"
@@ -421,7 +421,7 @@
         {
           "datasource": { "type": "prometheus", "uid": "prometheus" },
           "editorMode": "code",
-          "expr": "rate(node_network_transmit_bytes_total{device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
+          "expr": "rate(node_network_transmit_bytes_total{instance=\"127.0.0.1:9100\",device!~\"lo|veth.*|br-.*|docker.*\"}[5m])",
           "legendFormat": "{{device}} tx",
           "range": true,
           "refId": "B"
