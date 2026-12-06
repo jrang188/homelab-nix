@@ -77,6 +77,17 @@ pkgs.testers.nixosTest {
     for panel in ("Pressure (PSI)", "Journal logs"):
         assert panel in dashboard, f"dashboard is missing the {panel!r} panel: {dashboard[:400]}"
 
+    # Adding a second host to the `node` job silently un-scopes every panel
+    # that assumed node_* meant this host: node_load1 returns both series and
+    # CPU busy averages them. Liberty panels must name its own exporter.
+    parsed_dashboard = json.loads(dashboard)
+    for panel in parsed_dashboard["dashboard"]["panels"]:
+        for target in panel.get("targets", []):
+            expr = target.get("expr", "")
+            assert "node_" not in expr or "instance=" in expr, (
+                f"liberty-prime panel {panel['title']!r} is not host-scoped: {expr}"
+            )
+
     # The hermes dashboard is a separate file served by the same provider; its
     # panels only exist if that file was provisioned too.
     machine.wait_until_succeeds(
@@ -92,6 +103,16 @@ pkgs.testers.nixosTest {
         assert panel in hermes_dashboard, (
             f"hermes dashboard is missing the {panel!r} panel: {hermes_dashboard[:400]}"
         )
+    # Same rule in reverse: node_* panels here must be scoped to hermes, or a
+    # third host would blend into its CPU/memory/disk numbers.
+    parsed_hermes = json.loads(hermes_dashboard)
+    for panel in parsed_hermes["dashboard"]["panels"]:
+        for target in panel.get("targets", []):
+            expr = target.get("expr", "")
+            if "node_" in expr:
+                assert 'instance="hermes"' in expr, (
+                    f"hermes panel {panel['title']!r} is not scoped to hermes: {expr}"
+                )
 
     # -- Prometheus ---------------------------------------------------------
     # `up{job="node"}` is the one series that depends on the whole chain:
