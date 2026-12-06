@@ -34,11 +34,17 @@ works locally and catches wiring/eval errors without needing to build.
   - the smartctl exporter unit running and being scrapeable (QEMU disks give
     it no SMART data, so only the scrape is asserted).
 
+- **pocket-id-sso.nix** — boots `modules/pocket-id.nix` plus
+  `modules/tailscale-serve.nix` (again without `modules/tailscale.nix`), runs
+  the OIDC client reconciler, and asserts it creates the declared client and
+  does not rotate or duplicate the secret on a second run. It also fails on any
+  unit left in `systemctl --failed`.
+
 Grafana's sops secrets are what make the module's `$__file{}` settings resolve
 at startup, so a broken secrets path fails this test at activation rather than
 at eval time.
 
-Both tests run in CI only (see above); locally they are eval-checked with
+All three tests run in CI only (see above); locally they are eval-checked with
 `nix eval .#checks.x86_64-linux.<name>.drvPath`.
 
 ## Rule: every declared secret needs a fixture entry
@@ -49,9 +55,10 @@ file is in play fails at **activation**, not at eval time. That means
 real host) dies during boot.
 
 The fixture is encrypted to the committed throwaway key only and currently
-holds `tailscale-authkey` plus the observability dummies
-(`grafana-secret-key`, `grafana-admin-password`, `discord-webhook-url`,
-`healthchecks-ping-url`):
+holds `tailscale-authkey`, the observability dummies (`grafana-secret-key`,
+`grafana-admin-password`, `discord-webhook-url`, `healthchecks-ping-url`), and
+the Pocket ID dummies (`pocket-id-encryption-key`,
+`pocket-id-static-api-key`, `test-oidc-client-secret`):
 
 ```
 SOPS_AGE_KEY_FILE=tests/vm/fixtures/test-age-key.txt sops tests/vm/fixtures/secrets.yaml

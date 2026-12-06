@@ -9,15 +9,18 @@ Currently one host, `liberty-prime`: a physical mini PC running plain
 NixOS. It has no Kubernetes — apps run as native NixOS services and are
 reachable only over the tailnet. It previously joined a 3-control-plane
 k3s cluster on Hetzner as an agent; that role was removed
-(`docs/adr/0003`), and the cluster-side repo (`homelab-k8s`) is out of
-scope. The repo is structured multi-host-ready (`hosts/<name>/`, shared
-`modules/`) since more hosts are expected.
+(`docs/adr/0003-pure-nixos-over-k3s-on-the-home-host.md`), and the
+cluster-side repo (`homelab-k8s`) is out of scope. The repo is structured
+multi-host-ready (`hosts/<name>/`, shared `modules/`) since more hosts are
+expected.
 
 `tailnet/` does not live here: the Tailscale Services (`svc:` objects) that
 expose apps are control-plane resources a node can advertise but not create, so
-they are managed in `../opentofu-infra/terraform/tailnet/`. The ACL there is
-tag-based (`tag:homelab-svc`) and should not need per-service edits. Adding an
-app is one line there plus one `homelab.tailscaleServices.<name>.port` here.
+they are codified in `../opentofu-infra/terraform/tailnet/` (not yet applied;
+the six current objects were created by hand). The ACL there is tag-based
+(`tag:homelab-svc`) and should not need per-service edits. Adding an app is one
+line there plus one `homelab.tailscaleServices.<name>.port` here, until the
+OpenTofu root is applied.
 
 Doing it without OpenTofu (normal shape of the three steps, the ETag rule, and
 the re-advertise ordering that services are easy to get wrong):
@@ -58,7 +61,9 @@ the re-advertise ordering that services are easy to get wrong):
 
 ### Apps and exposure
 
-Apps are native NixOS services, not containers. Each one does three things:
+Apps are native NixOS services, not containers, enabled through
+`homelab.<app>.enable` (Grafana is the exception: importing
+`modules/observability` enables it). Each one does three things:
 
 - **Binds `127.0.0.1`.** The firewall trusts `tailscale0`, so any process on
   `0.0.0.0` is reachable from the tailnet in plain HTTP, outside both the
@@ -80,12 +85,11 @@ Apps are native NixOS services, not containers. Each one does three things:
 | Glance | 8090 | `modules/glance.nix` |
 | Karakeep | 3020 | `modules/karakeep.nix` |
 
-Prometheus (9090), Alertmanager (9093), node_exporter (9100), Loki (3100) and
-Alloy are loopback-only and reached through Grafana, which is the only one of
-them published. The smartctl exporter (9633) is loopback-only too. Paperless
-pulls in Tika (9998) and Gotenberg (3001) for office/e-mail imports, and
-Karakeep pulls in Meilisearch (7700) and a headless Chromium (9222) for search
-and screenshots.
+Prometheus (9090), Alertmanager (9093), node_exporter (9100), the smartctl
+exporter (9633), Loki (3100), Alloy and PostgreSQL (5432) are loopback-only;
+Grafana is the only one of the monitoring stack published. Paperless pulls in
+Tika (9998) and Gotenberg (3001) for office/e-mail imports, and Karakeep pulls
+in Meilisearch (7700) and a headless Chromium (9222) for search and screenshots.
 
 ### Single sign-on
 
@@ -123,9 +127,10 @@ in whatever sops file is in play for a given eval. A mismatch (secret
 declared but absent from the file) fails hard at NixOS **activation**, not
 at eval time — `nix eval`/`nix flake check --no-build` won't catch it, only
 an actual VM boot will. Declare each secret in the module that consumes it
-(see `modules/tailscale.nix`'s `tailscale-authkey`) rather than
-centralizing unrelated secrets in `modules/secrets.nix`, or a VM test
-importing one module but not another will fail this way.
+(`tailscale-authkey` is the exception: declared in `modules/secrets.nix` and
+consumed by `modules/tailscale.nix`), rather than centralizing unrelated
+secrets in `modules/secrets.nix`, or a VM test importing one module but not
+another will fail this way.
 
 `homelab-nix` is a public GitHub repo, so `system.autoUpgrade`'s unattended
 `nixos-rebuild switch --flake github:...` fetches it anonymously — there is
@@ -148,10 +153,10 @@ policy lives in `.github/renovate.json` and the rationale in
 [ADR 0005](docs/adr/0005-renovate-for-dependency-updates.md). A weekly
 lock-file-maintenance PR runs `nix flake update` (Monday early,
 America/Vancouver). Because merging `main` deploys and CI only boots the
-observability stack, that PR is **never auto-merged** — review the system diff
-and the app versions it changes. Routine action updates
-(digest/pin/patch/minor) are grouped and auto-merged; major action bumps stay
-manual.
+secrets, observability and Pocket ID SSO stacks, that PR is **never
+auto-merged** — review the system diff and the app versions it changes.
+Routine action updates (digest/pin/patch/minor) are grouped and auto-merged;
+major action bumps stay manual.
 
 Renovate is the only dependency bot: Dependabot has no Nix ecosystem, and a
 scheduled `update-flake-lock` workflow would create PRs with `GITHUB_TOKEN`
@@ -165,8 +170,8 @@ normal PR are the fallback.
 The disk is a single unencrypted ext4 SSD and there is no backup
 mechanism of any kind. App data loss is total; physical access to the
 machine compromises app data *and* every sops secret. This is a deliberate
-decision recorded in `docs/adr/0004`, not an oversight — don't add a
-backup stack or propose LUKS as a drive-by change.
+decision recorded in `docs/adr/0004-unencrypted-single-disk-accepted.md`, not
+an oversight — don't add a backup stack or propose LUKS as a drive-by change.
 
 ### Host naming
 

@@ -30,10 +30,10 @@ Deliberately **not** owned here:
   `homelab.tailscaleServices.<name>.port`. This is the only place an app
   becomes reachable.
 - `modules/postgres.nix` — the single shared PostgreSQL for apps that need
-  one (Miniflux, Paperless, Grafana); apps that are SQLite-only (Pocket ID,
-  Karakeep) keep their own database under `/var/lib`.
-- `modules/observability/default.nix` — Prometheus, node_exporter, Alertmanager,
-  Grafana, Loki, Alloy.
+  one (Miniflux, Paperless); apps that keep their own SQLite database under
+  `/var/lib` (Pocket ID, Karakeep, Grafana) do not use it.
+- `modules/observability/default.nix` — Prometheus, node_exporter, smartctl
+  exporter, Alertmanager, Grafana, Loki, Alloy.
 - `hosts/liberty-prime/secrets.yaml` + `.sops.yaml` — every secret, per host.
 - `docs/runbooks/tailscale-services.md` — creating, tagging, approving and
   verifying a Service by hand.
@@ -49,18 +49,21 @@ Deliberately **not** owned here:
 | Directory | Responsibility Summary | Detailed Map |
 |---|---|---|
 | `modules/` | One file per concern: apps, shared services, tailnet plumbing. Every app module declares its own port, secrets and `svc:` entry. | [View Map](modules/codemap.md) |
-| `docs/` | ADRs, the Tailscale Services runbook, and agent-session conventions. | [View Map](docs/codemap.md) |
+| `docs/` | ADRs, the Tailscale Services and Pocket ID SSO runbooks, and agent-session conventions. | [View Map](docs/codemap.md) |
 | `hosts/` | One directory per host, holding its configuration, disk layout and encrypted secrets. | see below |
-| `tests/` | `nixosTest` checks run by CI on Linux; a throwaway age key and dummy secrets make them self-contained. | see below |
+| `tests/` | `nixosTest` checks plus an `alloy validate` check, run by CI on Linux; a throwaway age key and dummy secrets make them self-contained. | see below |
 
 `hosts/liberty-prime/` — `configuration.nix` (imports + host settings),
 `disko.nix` (disk layout, device by-id), `hardware-configuration.nix`,
 `secrets.yaml`, `README.md` (reinstall and secret-rotation procedure).
 
-`tests/vm/` — `secrets-decrypt.nix` (the only VM test: boots
+`tests/vm/` — three `nixosTest`s: `secrets-decrypt.nix` (boots
 `modules/secrets.nix` with the fixture key and asserts the secret lands at
-`/run/secrets` with `0400 root`), `fixtures/test-age-key.txt` (committed in the
-clear, decrypts only the fixture file).
+`/run/secrets` with `0400 root`), `observability.nix` (Grafana, Prometheus,
+Alertmanager, Loki, Alloy and the smartctl exporter) and `pocket-id-sso.nix`
+(Pocket ID plus the OIDC client reconciler). `flake.nix` also has an
+`alloy-config` check that runs `alloy validate`. `fixtures/test-age-key.txt` is
+committed in the clear and decrypts only `fixtures/secrets.yaml`.
 
 ## Cross-Cutting Notes
 
@@ -70,11 +73,14 @@ clear, decrypts only the fixture file).
   `127.0.0.1`. Audit with
   `ss -ltnH | awk '{print $4}' | grep -vE '^(127\.0\.0\.1|\[::1\])'` — the only
   acceptable non-loopback answers are `:22` and `tailscaled`'s peerapi.
-- **An app is four things**: a module with `homelab.<app>.enable`, a loopback
-  port, a `homelab.tailscaleServices.<app>.port`, and a `svc:` object created
-  in the control plane *before* the host advertises it.
+- **An app is four things**: a module with `homelab.<app>.enable` (Grafana is
+  imported unconditionally through `modules/observability`), a loopback port, a
+  `homelab.tailscaleServices.<app>.port`, and a `svc:` object created in the
+  control plane *before* the host advertises it.
 - **Secrets are declared by the module that consumes them**, never in a shared
-  list; a key missing from the host's sops file fails at activation, not eval.
+  list (`tailscale-authkey` is the one exception: declared in
+  `modules/secrets.nix`, consumed by `modules/tailscale.nix`); a key missing
+  from the host's sops file fails at activation, not eval.
 - **No Linux builder on the dev Mac.** `nix eval` and
   `nix flake check --no-build` verify wiring; builds and VM tests happen in CI
   or on the host.

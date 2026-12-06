@@ -4,8 +4,8 @@
 
 A physical machine managed by this flake, defined by `hosts/<name>/` and a
 matching `nixosConfigurations.<name>` in `flake.nix`. Currently one:
-`liberty-prime`, a mini PC (4-core i5-4570T, 16 GB RAM, 512 GB SSD) running
-plain NixOS. It has no Kubernetes; apps are native NixOS services bound to
+`liberty-prime`, a mini PC (2-core/4-thread i5-4570T, 16 GB RAM, 512 GB SSD)
+running plain NixOS. It has no Kubernetes; apps are native NixOS services bound to
 `127.0.0.1` and exposed through Tailscale.
 
 ## App

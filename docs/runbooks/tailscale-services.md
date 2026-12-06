@@ -123,7 +123,7 @@ for name in miniflux grafana; do
   curl -sS --fail-with-body -X PUT \
     -H "Authorization: Bearer $TS_API_KEY" \
     -H "Content-Type: application/json" \
-    "https://api.tailscale.com/api/v2/tailnet/$TAILNET/vip-services/svc:$name" \
+    "https://api.tailscale.com/api/v2/tailnet/$TAILNET/services/svc:$name" \
     -d "{\"name\":\"svc:$name\",\"comment\":\"$name\",\"ports\":[\"tcp:443\"],\"tags\":[\"$SVC_TAG\"]}" \
     -o /dev/null -w '%{http_code}\n'
 done
@@ -139,7 +139,7 @@ Confirm:
 
 ```bash
 curl -sS -H "Authorization: Bearer $TS_API_KEY" \
-  "https://api.tailscale.com/api/v2/tailnet/$TAILNET/vip-services" \
+  "https://api.tailscale.com/api/v2/tailnet/$TAILNET/services" \
   | jq '.vipServices[] | {name, ports, tags, addrs}'
 ```
 
@@ -226,7 +226,7 @@ No ACL change, ever, as long as the tag stays `tag:homelab-svc`.
 ## Removing an app
 
 Drop the Nix entry, then `tailscale serve clear svc:<name>` on the host, then
-`DELETE /api/v2/tailnet/-/vip-services/svc:<name>`. Deleting the object does
+`DELETE /api/v2/tailnet/-/services/svc:<name>`. Deleting the object does
 not clear the host's local endpoint, so do both or the `tailscale serve` config
 quietly outlives the service.
 

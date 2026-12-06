@@ -1,7 +1,7 @@
 # liberty-prime
 
-The homelab's single physical host: a mini PC (4-core i5-4570T, 16 GB RAM,
-512 GB SSD) running plain NixOS. Installed and live. This file is kept for
+The homelab's single physical host: a mini PC (2-core/4-thread i5-4570T, 16 GB
+RAM, 512 GB SSD) running plain NixOS. Installed and live. This file is kept for
 reinstall and secrets work.
 
 ## Reinstall from scratch
@@ -55,6 +55,11 @@ Current keys:
   use `paperless-manage changepassword admin`.
 - `pocket-id-encryption-key` — 32 bytes of base64 that encrypt Pocket ID's
   signing material. Losing it means re-registering every OIDC client.
+- `pocket-id-static-api-key` — Pocket ID admin API key used by
+  `pocket-id-clients.service` to reconcile the OIDC clients.
+- `miniflux-oidc-client-secret`, `paperless-oidc-client-secret`,
+  `grafana-oidc-client-secret`, `karakeep-oidc-client-secret` — the OIDC client
+  secrets for the four SSO apps, read as root by the reconciler and by each app.
 - `glance-auth-secret`, `glance-admin-password` — Glance's cookie signing key
   and the `admin` login, rendered into `/run/glance/glance.yaml` at start.
 - `karakeep-openrouter-api-key` — OpenRouter key for Karakeep's AI tagging.
@@ -63,6 +68,8 @@ Current keys:
   embeddings. Same placeholder caveat as above.
 - `discord-webhook-url` — Alertmanager's Discord receiver; still the
   `REPLACE_ME` placeholder until a real webhook is pasted in.
+- `healthchecks-ping-url` — Alertmanager's Watchdog heartbeat to an external
+  deadman service.
 
 There is no GitHub token: the repo is public, so `system.autoUpgrade` fetches
 the flake anonymously.

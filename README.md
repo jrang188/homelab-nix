@@ -4,7 +4,7 @@ NixOS host configurations for the homelab, as a Nix flake. Structured
 multi-host-ready (`hosts/<name>/` per machine, shared `modules/`) even
 though there's currently one host:
 
-- **`liberty-prime`** — a physical mini PC (4-core i5-4570T, 16 GB,
+- **`liberty-prime`** — a physical mini PC (2-core/4-thread i5-4570T, 16 GB,
   512 GB SSD) running plain NixOS. No Kubernetes: it hosts apps as native
   NixOS services, exposed to the tailnet only. See [`docs/adr/`](docs/adr/)
   for why, and [`CONTEXT.md`](CONTEXT.md) for the vocabulary used
@@ -31,10 +31,11 @@ public port.
 
 Supporting services are also loopback-only, but reached by another service
 rather than published: Prometheus (9090), Alertmanager (9093), node_exporter
-(9100, scraped by Prometheus), Loki (3100) with Alloy shipping the systemd
-journal into it, Paperless's Tika (9998) and Gotenberg (3001), and Karakeep's
-Meilisearch (7700) and headless Chromium (9222). Grafana is the only one of
-these with a Tailscale Service.
+(9100, scraped by Prometheus), the smartctl exporter (9633), Loki (3100) with
+Alloy shipping the systemd journal into it, PostgreSQL (5432), Paperless's Tika
+(9998) and Gotenberg (3001), and Karakeep's Meilisearch (7700) and headless
+Chromium (9222). Grafana is the only monitoring-stack service with a Tailscale
+Service.
 
 Verify the app layer from any tailnet machine — use GET, not `curl -I`, since
 Granian and Pocket ID do not answer HEAD promptly:
@@ -110,10 +111,10 @@ Renovate (the hosted Mend app) maintains `flake.lock` and the GitHub Actions
 pins — policy in [`.github/renovate.json`](.github/renovate.json), rationale in
 [ADR 0005](docs/adr/0005-renovate-for-dependency-updates.md). A weekly Monday
 PR runs `nix flake update`; it is **never auto-merged**, because merging
-deploys and CI only boots the observability stack. Routine action updates are
-grouped and auto-merged; major action bumps stay manual. The Dependency
-Dashboard issue lists pending work. If Renovate is unavailable, `nix flake
-update` plus a normal PR is the fallback.
+deploys and CI only boots the secrets, observability and Pocket ID SSO stacks.
+Routine action updates are grouped and auto-merged; major action bumps stay
+manual. The Dependency Dashboard issue lists pending work. If Renovate is
+unavailable, `nix flake update` plus a normal PR is the fallback.
 
 ## Tailnet services as code
 
@@ -124,7 +125,7 @@ control-plane objects, so they live in the sibling
 plus one line of Nix. The ACL is written once: every service carries
 `tag:homelab-svc`, covered by a tag-based grant and auto-approver.
 
-That root has **not been applied**. The four current objects were created by
+That root has **not been applied**. The six current objects were created by
 hand, so until it is, adding an app needs the manual step in the runbook rather
 than `tofu apply`.
 

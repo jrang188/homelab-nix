@@ -21,9 +21,9 @@ comment already skips `dependabot[bot]`. The alternative — a scheduled
 `GITHUB_TOKEN`, and GitHub does not start workflows for those PRs, so CI
 would not run without storing a PAT. The repo currently needs no tokens.
 
-CI is not a runtime test for every app. Only the observability stack is
-booted in a VM test; Glance, Karakeep, Miniflux, Paperless, and Pocket ID are
-built but not started. `FailedSystemdUnit` would catch a crashed unit, but
+CI is not a runtime test for every app. The observability stack and Pocket ID
+are booted in VM tests; Glance, Karakeep, Miniflux, and Paperless are built but
+not started. `FailedSystemdUnit` would catch a crashed unit, but
 `discord-webhook-url` is still a `REPLACE_ME` placeholder, so notification
 delivery is not a safety net yet.
 
